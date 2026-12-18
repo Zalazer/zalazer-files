@@ -16,9 +16,9 @@
 | Игра | Версия | Файл | Размер | sha256 | Дата |
 | --- | --- | --- | --- | --- | --- |
 
-Пока на полке нет ни одной игры: CarChase не выпущена, её пакеты сняты 19.12.2026
-(релиз `carchase-latest` и его три файла удалены). Закрытый архив CarChase живёт в
-`Zalazer/carchase` и `Zalazer/carchaseodesa`.
+No game is on the shelf yet: CarChase is unreleased and its packages were withdrawn on
+2026-12-19 (the `carchase-latest` release and its three files were deleted). The closed
+archive of CarChase lives in `Zalazer/carchaseodesa`.
 
 ## Постоянные ссылки
 
