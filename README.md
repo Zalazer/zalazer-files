@@ -17,7 +17,7 @@ A game's link never changes: only the version, the hash and the date in the tabl
 | --- | --- | --- | --- | --- | --- |
 | ZaGlobe | 1.29 (code 38) | zaglobe.apk | 7 520 630 B (7.2 MiB) | 8d580e1a8d433f59ba6eb7dc700a13d54cb9927f1d92d241bcbb9d3370de3266 | 2026-12-19 |
 | ZaGlobe | 1.29 (code 38) | zaglobe-win-x64.zip | 160 040 515 B (152.6 MiB) | 5ca35527922bf4da0aae634a5da43a2b38249340cffead716f5ac2bae9077d02 | 2026-12-19 |
-| ZaGlobe | 1.29 (code 38) | zaglobe-linux-x64.zip | 125 316 361 B (119.5 MiB) | 59b8b06f06a673adf4d41b45142b1e2bd1b6d692f2d55e38b0caa8690fee6b6 | 2026-12-19 |
+| ZaGlobe | 1.29 (code 38) | zaglobe-linux-x64.zip | 125 316 361 B (119.5 MiB) | 59b8b06f06a673adf4dd41b45142b1e2bdb1bfd6902fd55e38b0caa8690feeb6 | 2026-12-19 |
 
 CarChase is unreleased and has no packages here: it was withdrawn on 2026-12-19. The closed
 archive of CarChase lives in `Zalazer/carchaseodesa`.
