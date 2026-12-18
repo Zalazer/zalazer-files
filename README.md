@@ -1,33 +1,37 @@
-# zalazer-files — публичная полка файлов Zalazer
+# zalazer-files — public file shelf of Zalazer
 
-Здесь лежит по одной **последней** версии каждой игры. Скачивание — из релизов. Ссылка на
-игру не меняется никогда: меняются только версия, хеш и дата в таблице.
+One **latest** version of each released game lives here. Downloads come from releases.
+A game's link never changes: only the version, the hash and the date in the table do.
 
-## Правила полки
+## Shelf rules
 
-- один релиз на игру, постоянный тег вида `carchase-latest`, заголовок «… — последняя версия»;
-- имена файлов постоянные, без номера версии: `<игра>.apk`, `<игра>-win-x64.zip`, `<игра>-linux-x64.zip`;
-- при обновлении старые ассеты удаляются, новые заливаются, таблица обновляется;
-- на полке только последняя версия: все прошлые версии живут в закрытом репозитории игры;
-- sha256 в таблице всегда равен хешу ассета в релизе.
+- one release per game, permanent tag `<game>-latest`, title "<game> - latest";
+- fixed file names without a version number: `<game>.apk`, `<game>-win-x64.zip`, `<game>-linux-x64.zip`;
+- on update the old assets are removed, the new ones are uploaded, the table is updated;
+- only the latest version lives here; every earlier version stays in the private repository of the game;
+- the sha256 in the table always equals the hash of the asset in the release.
 
-## Игры
+## Games
 
-| Игра | Версия | Файл | Размер | sha256 | Дата |
+| Game | Version | File | Size | sha256 | Date |
 | --- | --- | --- | --- | --- | --- |
+| ZaGlobe | 1.29 (code 38) | zaglobe.apk | 7 520 630 B (7.2 MiB) | 8d580e1a8d433f59ba6eb7dc700a13d54cb9927f1d92d241bcbb9d3370de3266 | 2026-12-19 |
+| ZaGlobe | 1.29 (code 38) | zaglobe-win-x64.zip | 160 040 515 B (152.6 MiB) | 5ca35527922bf4da0aae634a5da43a2b38249340cffead716f5ac2bae9077d02 | 2026-12-19 |
+| ZaGlobe | 1.29 (code 38) | zaglobe-linux-x64.zip | 125 316 361 B (119.5 MiB) | 59b8b06f06a673adf4d41b45142b1e2bd1b6d692f2d55e38b0caa8690fee6b6 | 2026-12-19 |
 
-No game is on the shelf yet: CarChase is unreleased and its packages were withdrawn on
-2026-12-19 (the `carchase-latest` release and its three files were deleted). The closed
+CarChase is unreleased and has no packages here: it was withdrawn on 2026-12-19. The closed
 archive of CarChase lives in `Zalazer/carchaseodesa`.
 
-## Постоянные ссылки
+## Permanent links
 
-Появятся, когда игра выйдет: `https://github.com/Zalazer/zalazer-files/releases/download/<игра>-latest/<файл>`.
+- ZaGlobe, Android: https://github.com/Zalazer/zalazer-files/releases/download/zaglobe-latest/zaglobe.apk
+- ZaGlobe, Windows x64: https://github.com/Zalazer/zalazer-files/releases/download/zaglobe-latest/zaglobe-win-x64.zip
+- ZaGlobe, Linux x64: https://github.com/Zalazer/zalazer-files/releases/download/zaglobe-latest/zaglobe-linux-x64.zip
 
-## Как проверить файл
+## How to verify a file
 
 ```
-sha256sum carchase.apk
+sha256sum zaglobe.apk
 ```
 
-Хеш должен совпасть с указанным в таблице и в описании релиза.
+The hash must match the table and the hash in the release description.
