@@ -15,17 +15,14 @@
 
 | Игра | Версия | Файл | Размер | sha256 | Дата |
 | --- | --- | --- | --- | --- | --- |
-| CarChase (City Chase 3D) | 1023 | carchase.apk | 34 468 306 Б (32,9 МиБ) | de86eca05da6ab1c223881d41cdc847a9d0f5d97638bd4d4e9a5ab1eb6bbdf18 | 2026-12-18 |
-| CarChase (City Chase 3D) | 1023 | carchase-win-x64.zip | 210 078 850 Б (200,3 МиБ) | 2bf74d1a39fa89d1d421fa6007d88b20c2b5b12eb8cca94167f8d8a40e1b451e | 2026-12-18 |
-| CarChase (City Chase 3D) | 1023 | carchase-linux-x64.zip | 170 228 006 Б (162,3 МиБ) | c67e6dc6bc2bd8b886aa0d9abb7b20eddb2958ba87d351f21a5d04eeafda7c41 | 2026-12-18 |
 
-Все три пакета CarChase лежат в одном релизе `carchase-latest`.
+Пока на полке нет ни одной игры: CarChase не выпущена, её пакеты сняты 19.12.2026
+(релиз `carchase-latest` и его три файла удалены). Закрытый архив CarChase живёт в
+`Zalazer/carchase` и `Zalazer/carchaseodesa`.
 
 ## Постоянные ссылки
 
-- CarChase, Android: https://github.com/Zalazer/zalazer-files/releases/download/carchase-latest/carchase.apk
-- CarChase, Windows x64: https://github.com/Zalazer/zalazer-files/releases/download/carchase-latest/carchase-win-x64.zip
-- CarChase, Linux x64: https://github.com/Zalazer/zalazer-files/releases/download/carchase-latest/carchase-linux-x64.zip
+Появятся, когда игра выйдет: `https://github.com/Zalazer/zalazer-files/releases/download/<игра>-latest/<файл>`.
 
 ## Как проверить файл
 
