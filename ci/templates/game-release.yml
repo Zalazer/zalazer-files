@@ -145,6 +145,15 @@ jobs:
           yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
+      - name: Тулчейн для сборочного скрипта (~/tc/env.sh)
+        if: vars.TOOLCHAIN == 'tc'
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          mkdir -p "$HOME/tc"
+          printf 'export JAVA_HOME=%s\nexport ANDROID_HOME=%s\nexport ANDROID_SDK_ROOT=%s\nexport PATH=$JAVA_HOME/bin:$PATH\n' "$JAVA_HOME" "$SDK" "$SDK" > "$HOME/tc/env.sh"
+          cat "$HOME/tc/env.sh"
+
       - name: Проверить версию (VERSION и CHANGELOG)
         run: node build/version.js
 
@@ -275,6 +284,38 @@ jobs:
           git push -f origin ci-pkg
           ls -l dist build-info.txt
 
+      - name: Выложить неподписанный APK в ветку ci-artifacts
+        if: vars.SIGN_MODE == 'hosting'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          APK=$(ls dist/{{GAME}}-unsigned-*.apk | head -1)
+          echo "выкладываю $(basename "$APK")"
+          TMP=$(mktemp -d)
+          cd "$TMP"
+          git init -q
+          git remote add origin "https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}.git"
+          git config user.name Zalazer
+          git config user.email Zalazer@users.noreply.github.com
+          git checkout -q -b ci-artifacts
+          cp "$GITHUB_WORKSPACE/$APK" .
+          cp "$GITHUB_WORKSPACE/build-info.txt" .
+          cp "$GITHUB_WORKSPACE"/dist/SHA256SUMS.txt .
+          git add -A
+          git commit -q -m "неподписанный APK из прогона ${{ github.run_id }} ($(basename "$APK"))"
+          git push -f origin ci-artifacts
+
+  # Подписи в CI нет: ключ Zalazer v2 лежит только на хостинге в закрытом каталоге.
+  # CI собирает и проверяет неподписанный APK (dist/{{GAME}}-unsigned-<sha256>.apk),
+  # подпись и публикация — отдельным шагом на сервере, см. docs/SIGN-SERVER.md.
+
+  # Публикация на itch.io. Подписанный APK берётся с полки zalazer-files (там он уже
+  # проверен скачиванием), страница внутри него сверяется с RELEASE.md; zip для Windows
+  # и Linux — из артефактов этого же прогона. Butler качает сам себя, ключ из секретов.
+      # Десктопные zip не влезают в git-транспорт (120-174 МБ при лимите git 100 МБ на файл),
+      # поэтому build кладёт их в релиз desktop-latest этого репозитория, а job shelf переносит
+      # на полку zalazer-files — оттуда их берут сайт и itch.
   verify:
     needs: build
     runs-on: ubuntu-latest
@@ -286,6 +327,26 @@ jobs:
           set -euo pipefail
           git fetch --depth=1 origin ci-pkg
           git checkout FETCH_HEAD -- dist build-info.txt
+
+      - name: Подписанный APK с хостинга
+        if: vars.SIGN_MODE == 'hosting'
+        env:
+          SIGNED_SHA: ${{ vars.SIGNED_APK_SHA256 }}
+          SIGNED_FILE: ${{ vars.SIGNED_APK_FILE }}
+          SSH_TARGET: ${{ vars.SSH_TARGET }}
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SIGNED_FILE:-}" ] || [ -z "${SIGNED_SHA:-}" ] || [ -z "${SSH_TARGET:-}" ] || [ -z "${SSH_KEY:-}" ]; then
+            echo "::error::не заданы SIGNED_APK_FILE, SIGNED_APK_SHA256, SSH_TARGET или секрет SSH_KEY — подписанный APK брать неоткуда"
+            exit 1
+          fi
+          mkdir -p /tmp/sshk && chmod 700 /tmp/sshk
+          printf '%s\n' "$SSH_KEY" > /tmp/sshk/id
+          chmod 600 /tmp/sshk/id
+          ssh -i /tmp/sshk/id -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/tmp/sshk/known_hosts -o BatchMode=yes -p 22 "$SSH_TARGET" "$SIGNED_FILE" > dist/{{GAME}}-signed.apk
+          echo "$SIGNED_SHA  dist/{{GAME}}-signed.apk" | sha256sum -c -
+          sha256sum dist/{{GAME}}-signed.apk
 
       - name: "Страница внутри APK — sha совпадает со сборкой"
         run: |
