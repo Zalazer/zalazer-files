@@ -1,0 +1,5 @@
+# ZaSalom 1.0 code46 (VERSION 45)
+# APK 217 515 478 байт, sha256 d8e9d4bf42b1c1f7cb11932bd897501cc03aae3db489c62ec9fb778dc3541a7b
+# В репозиторий не кладётся: больше лимита GitHub в 100 МБ на файл.
+# Лежит на полке: https://github.com/Zalazer/zalazer-files/releases/tag/zasalom-latest (zasalom.apk)
+d8e9d4bf42b1c1f7cb11932bd897501cc03aae3db489c62ec9fb778dc3541a7b  zasalom-45-signed.apk

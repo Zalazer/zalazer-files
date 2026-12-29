@@ -1,4 +1,0 @@
-cfb1e7f2b49decdb2bcea36c177df19f26d4afcced3c788dd269cef1d89719b6  ZaChess1-SHARED-INTERNAL-aligned-unsigned.apk
-240636bd4db19c1bc0918bb343358d51ca46d7836418de6a66ba3004a790893d  zachess-73-linux.zip
-47e2dccae727abee8b31a2cbabe354976e03c83ff651aae91e6b44d98360a2fa  zachess-73-web.zip
-2b3695e5af783a6b5df4f65bd374d4cefba28273a05da612dc36f8f5be8001c9  zachess-73-windows.zip
