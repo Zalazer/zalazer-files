@@ -1,0 +1,4 @@
+88c575f7cd765e29400998f223ddb96a464fb3c28a6e554f6cf7e74f51f3908a  ZaCheckers1-SHARED-INTERNAL-aligned-unsigned.apk
+288ed7f8c253b1a4dcea304212022625f5ae01969d6fec35d011a3c58aa6f90a  zacheckers-20-linux.zip
+06b25d1a3aa253505d288a07472cbb1bcded1ac6e6726cbf69a090591fae3a8e  zacheckers-20-web.zip
+3ebe04a74ce6b4fd84605fd570975d00fc27217ed23bea683bb636b03cd2a63b  zacheckers-20-windows.zip
