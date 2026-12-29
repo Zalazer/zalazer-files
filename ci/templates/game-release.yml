@@ -1,0 +1,874 @@
+name: release
+
+# Тег v<версия> -> пакеты и релиз в этом закрытом репозитории.
+# Что собирает CI: обфусцированную страницу из читаемого исходника (protect-assets.js
+# внутри сборки APK), неподписанный APK из android-source/ и пакеты web/desktop.
+# Ключа подписи в CI нет: APK подписывается вручную ключом Zalazer v2 после проверки.
+# Выкладка на itch.io и в публичный репозиторий файлов — только при publish=yes.
+
+on:
+  workflow_dispatch:
+    inputs:
+      test_sha:
+        description: 'sha сборки, прошедшей тестовое окружение (должен совпасть с test-build.sha)'
+        required: false
+        default: ''
+      publish:
+        description: 'Отдать пакеты в itch и публичный репозиторий файлов (yes)'
+        default: 'no'
+
+permissions:
+  contents: write
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Сверка с тестовой сборкой
+        env:
+          TEST_SHA_INPUT: ${{ github.event.inputs.test_sha }}
+        run: |
+          set -euo pipefail
+          GOT=$(printf '%s' "$TEST_SHA_INPUT" | tr -d '[:space:]')
+          if [ -z "$GOT" ]; then
+            echo "::error::Не указан test_sha. Выкладка возможна только с sha сборки, которая уже прошла в тестовом окружении."
+            exit 1
+          fi
+          if [ ! -f test-build.sha ]; then
+            echo "::error::В репозитории нет файла test-build.sha — сверять не с чем. Обновите его после проверенной сборки."
+            exit 1
+          fi
+          EXPECTED=$(tr -d '[:space:]' < test-build.sha)
+          if [ "$GOT" != "$EXPECTED" ]; then
+            echo "::error::test_sha=$GOT не совпадает с проверенной сборкой test-build.sha=$EXPECTED. Соберите и проверьте эту сборку в тестовом окружении."
+            exit 1
+          fi
+          echo "ок: сборка $GOT совпадает с test-build.sha"
+
+  # Предполётная проверка до сборки: место на раннере, очередь прогонов и квота
+  # artifacts. Не прошла — сборка не начинается, прогон падает с понятным сообщением,
+  # а не валится в середине. Место на хостинге проверяется оператором до запуска.
+  preflight:
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Место на раннере и очередь прогонов
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          bad=0
+          echo "== свободное место на раннере"
+          df -h / | sed -n '1,2p'
+          FREE_MB=$(df -Pm / | awk 'NR==2{print $4}')
+          echo "свободно на /: ${FREE_MB} МБ, порог 8192 МБ"
+          if [ "${FREE_MB:-0}" -lt 8192 ]; then
+            echo "::error::на раннере меньше 8 ГБ свободного места (${FREE_MB} МБ) — сборку не начинаем"
+            bad=1
+          fi
+          echo "== очередь прогонов в репозитории"
+          count() {
+            curl -sS -H "Authorization: Bearer ${GH_TOKEN}" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs?status=$1&per_page=100" \
+              | python3 -c 'import json,sys;print(json.load(sys.stdin).get("total_count",0))'
+          }
+          IN_PROGRESS=$(count in_progress)
+          QUEUED=$(count queued)
+          echo "в работе: ${IN_PROGRESS}, в очереди: ${QUEUED}, порог вместе 3"
+          if [ $((IN_PROGRESS+QUEUED)) -gt 3 ]; then
+            echo "::error::прогонов в работе и в очереди ${IN_PROGRESS}+${QUEUED} — больше 3, ждём освобождения"
+            bad=1
+          fi
+          exit $bad
+
+      # Проба ровно того, чем падала сборка при исчерпанной квоте. Если конвейер
+      # artifacts больше не использует (транспорт между job'ами — ветка ci-pkg),
+      # исчерпанная квота сборку не останавливает, но видна в логе предупреждением.
+      - name: Проба квоты artifacts
+        id: quota
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: preflight-probe
+          path: VERSION
+          retention-days: 1
+
+      - name: Итог по квоте artifacts
+        env:
+          ARTIFACTS_NEEDED: 'no'
+        run: |
+          set -uo pipefail
+          if [ "${{ steps.quota.outcome }}" = "success" ]; then
+            echo "ок: квота artifacts доступна"
+            exit 0
+          fi
+          echo "квота artifacts недоступна: upload-artifact не прошёл"
+          if [ "${ARTIFACTS_NEEDED}" = "yes" ]; then
+            echo "::error::квота artifacts исчерпана, а конвейеру они нужны — сборку не начинаем"
+            exit 1
+          fi
+          echo "::warning::квота artifacts исчерпана, но конвейер их не использует (транспорт ci-pkg) — продолжаем"
+
+  build:
+    needs: [gate, preflight]
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+          gradle-version: '8.11.1'
+
+      - name: Android SDK 35 и build-tools 35.0.0
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+
+      - name: Проверить версию (VERSION и CHANGELOG)
+        run: node build/version.js
+
+      - name: Страница в ассетах — читаемая, sha совпадает с src
+        run: |
+          set -euo pipefail
+          # В ассетах должна лежать та же читаемая страница, что src/index.html:
+          # обфускация — ровно один проход, в protect-assets.js на сборке APK.
+          SRC_SHA=$(sha256sum src/index.html | cut -d' ' -f1)
+          WANT=$(cut -d' ' -f1 src/PAGE.sha256)
+          echo "src/index.html: $SRC_SHA"
+          echo "эталон:         $WANT"
+          [ "$SRC_SHA" = "$WANT" ] || { echo "::error::src/index.html не совпадает с эталоном src/PAGE.sha256"; exit 1; }
+          bad=0
+          for f in \
+            android/assets/{{PAGE}}.test.html \
+            android-source/app/src/main/assets/{{PAGE}}.test.html; do
+            [ -f "$f" ] || continue
+            GOT=$(sha256sum "$f" | cut -d' ' -f1)
+            if [ "$GOT" != "$WANT" ]; then echo "::error::$f не совпадает со страницей из src"; bad=1; fi
+          done
+          [ "$bad" = 0 ] || exit 1
+          echo "все копии страницы совпадают с src/index.html"
+
+      - name: Собрать неподписанный APK из android-source
+        run: |
+          set -euo pipefail
+          : > /tmp/tc-env.sh
+          SCRIPT=$(ls android-source/build-unsigned-*.sh | head -1)
+          echo "сборочный скрипт: $SCRIPT"
+          bash "$SCRIPT"
+
+      - name: Пакеты web/desktop из обфусцированной страницы
+        run: |
+          set -euo pipefail
+          PAGE=$(ls android-source/build/split-release/protected-assets/*.html | grep -v '\.original\.html' | head -1)
+          echo "страница для пакетов: $PAGE"
+          OBFUSCATE=off bash build/package.sh --html "$PAGE"
+
+      - name: Десктопные пакеты (Electron из desktop/electron-version.txt)
+        run: |
+          set -euo pipefail
+          EL=$(tr -d '[:space:]' < desktop/electron-version.txt)
+          PAGE="$(pwd)/android-source/build/split-release/protected-assets/$(ls android-source/build/split-release/protected-assets | grep -v '\.original\.html' | grep '\.html$' | head -1)"
+          echo "Electron $EL, страница $PAGE"
+          for p in windows linux; do
+            case "$p" in windows) arch=win32-x64 ;; linux) arch=linux-x64 ;; esac
+            curl -sSL -o "/tmp/electron-$arch.zip" "https://github.com/electron/electron/releases/download/v$EL/electron-v$EL-$arch.zip"
+            PAGE="$PAGE" bash build/package-desktop.sh "$p" "/tmp/electron-$arch.zip"
+          done
+
+      - name: Десктопные zip в релиз desktop-latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          ZIPS=(dist/{{GAME}}-*-windows.zip dist/{{GAME}}-*-linux.zip)
+          if [ ${#ZIPS[@]} -eq 0 ]; then echo "::error::нет zip для десктопа"; exit 1; fi
+          gh release view desktop-latest > /dev/null 2>&1 || gh release create desktop-latest --title "Десктопные пакеты последнего прогона" --notes "Транспорт сборки, не выпуск." > /dev/null
+          for f in "${ZIPS[@]}"; do
+            base=$(basename "$f")
+            gh release delete-asset desktop-latest "$base" --yes > /dev/null 2>&1 || true
+            gh release upload desktop-latest "$f" --clobber
+          done
+          gh release view desktop-latest --json assets --jq '.assets[] | "\(.name) \(.size)"'
+
+      - name: sha256, версия и гейт по RELEASE.md
+        run: |
+          set -euo pipefail
+          APK=$(ls android-source/build/split-release/*-aligned-unsigned.apk | head -1)
+          PAGE=$(ls android-source/build/split-release/protected-assets/*.html | grep -v '\.original\.html' | head -1)
+          VER=$(tr -d '[:space:]' < VERSION)
+          CODE=$(grep -o "versionCode [0-9]*" android-source/app/build.gradle | head -1 | awk '{print $2}')
+          PAGE_SHA=$(sha256sum "$PAGE" | cut -d' ' -f1)
+          APK_SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+          {
+            echo "version=$VER"
+            echo "versionCode=$CODE"
+            echo "apk=$(basename "$APK")"
+            echo "apk_bytes=$(stat -c%s "$APK")"
+            echo "apk_sha256=$APK_SHA"
+            echo "page=$(basename "$PAGE")"
+            echo "page_sha256=$PAGE_SHA"
+            echo "run=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          } | tee build-info.txt
+          cp "$APK" dist/
+          ( cd dist && sha256sum $(ls | grep -v '^SHA256SUMS.txt$') > SHA256SUMS.txt && cat SHA256SUMS.txt )
+          if [ -f RELEASE.md ]; then
+            RC=$(grep -o "versionCode: [0-9]*" RELEASE.md | head -1 | awk '{print $2}')
+            RS=$(grep -o "sha256 игровой страницы в пакете (обфусцированной): [0-9a-f]*" RELEASE.md | head -1 | awk '{print $NF}')
+            if [ -n "$RC" ] && [ "$RC" = "$CODE" ] && [ -n "$RS" ]; then
+              echo "RELEASE.md описывает code$RC — сверяю страницу с выпущенной"
+              if [ "$RS" != "$PAGE_SHA" ]; then
+                echo "ОШИБКА: страница из репозитория $PAGE_SHA не совпадает с выпущенной $RS"
+                exit 1
+              fi
+              echo "ок: страница совпадает с выпущенной"
+            else
+              echo "RELEASE.md описывает code${RC:-нет}, собираем code$CODE — это кандидат, сверка не применяется"
+            fi
+          fi
+          cat build-info.txt >> "$GITHUB_STEP_SUMMARY"
+
+      # Транспорт между job'ами — ветка ci-pkg, не artifacts: у аккаунта исчерпана
+      # квота хранилища artifacts, и upload-artifact валит сборку.
+      - name: Пакеты сборки в ветку ci-pkg
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TMP=$(mktemp -d)
+          mkdir -p "$TMP/dist"
+          # git не принимает файлы больше 100 МБ: тяжёлые zip в транспорт не кладём,
+          # их отсутствие публикация отмечает предупреждением, а не падением.
+          find dist -maxdepth 1 -type f -size -90M -exec cp {} "$TMP/dist/" \;
+          cp build-info.txt "$TMP"/
+          ls -l "$TMP/dist"
+          cd "$TMP"
+          git init -q
+          git remote add origin "https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}.git"
+          git config user.name Zalazer
+          git config user.email Zalazer@users.noreply.github.com
+          git checkout -q -b ci-pkg
+          printf 'Транспорт сборки, не выпуск: пакеты последнего прогона CI (ветка перезаписывается каждым прогоном).\n' > README.md
+          git add -A
+          git commit -q -m "пакеты из прогона ${{ github.run_id }}"
+          git push -f origin ci-pkg
+          ls -l dist build-info.txt
+
+  verify:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Пакеты сборки из ветки ci-pkg
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin ci-pkg
+          git checkout FETCH_HEAD -- dist build-info.txt
+
+      - name: "Страница внутри APK — sha совпадает со сборкой"
+        run: |
+          set -euo pipefail
+          APK=$(ls dist/*.apk | grep -v -- '-signed.apk$' | head -1)
+          echo "APK: $APK"
+          mkdir -p /tmp/apkpage && cd /tmp/apkpage
+          unzip -o "$GITHUB_WORKSPACE/$APK" 'assets/*.html' > /dev/null
+          PAGE=$(ls assets/*.html | grep -v '\.original\.html' | head -1)
+          GOT=$(sha256sum "$PAGE" | cut -d' ' -f1)
+          WANT=$(grep '^page_sha256=' "$GITHUB_WORKSPACE/build-info.txt" | cut -d= -f2)
+          echo "страница в APK: $PAGE"
+          echo "sha в APK:       $GOT"
+          echo "sha из сборки:   $WANT"
+          [ "$GOT" = "$WANT" ] || { echo "::error::страница внутри APK не совпадает со сборкой"; exit 1; }
+          cp "$PAGE" /tmp/page.html
+          echo "PAGE_SHA=$GOT" >> "$GITHUB_ENV"
+
+      - name: "Состав ассетов в APK — сверка с android/assets"
+        run: |
+          set -euo pipefail
+          APK=$(ls dist/*.apk | grep -v -- '-signed.apk$' | head -1)
+          unzip -l "$APK" | awk '$4 ~ /^assets\// {n=$4; sub(/^assets\//,"",n); if (n != "") print n, $1}' | sort > /tmp/apk-assets.txt
+          ( cd android/assets && find . -type f -printf '%P %s\n' | sort ) > /tmp/ref-assets.txt
+          echo "файлов в APK: $(wc -l < /tmp/apk-assets.txt), в android/assets: $(wc -l < /tmp/ref-assets.txt)"
+          cut -d' ' -f1 /tmp/apk-assets.txt > /tmp/apk-names.txt
+          cut -d' ' -f1 /tmp/ref-assets.txt > /tmp/ref-names.txt
+          if ! diff -u /tmp/ref-names.txt /tmp/apk-names.txt; then
+            echo "::error::набор ассетов в APK не совпадает с android/assets"
+            exit 1
+          fi
+          # размеры сверяем только у файлов, которые не обфусцируются:
+          # страница и .js в APK проходят через protect-assets.js и потому больше исходных
+          paste -d' ' /tmp/ref-assets.txt /tmp/apk-assets.txt | awk '$1 != $3 {print "::error::разъехались имена"; exit 1} $1 ~ /\.(js|html)$/ {next} $2 != $4 {printf "::error::размер %s: эталон %s, в APK %s\n", $1, $2, $4; bad=1} END {if (bad) exit 1}'
+          echo "состав ассетов совпадает"
+
+      - name: Прогон страницы из APK в headless Chrome
+        run: |
+          set -euo pipefail
+          # Мост: имя берём из оболочки (addJavascriptInterface), а не из страницы —
+          # страница в APK обфусцирована и строку не покажет. Если оболочка моста не
+          # объявляет, страница обязана работать без него: это и проверяет прогон ниже.
+          BRIDGES=$(grep -rho 'addJavascriptInterface([^;]*, *"[^"]*"' android-source --include=*.java \
+            | sed 's/.*"\(.*\)"/\1/' | sort -u | paste -sd, - || true)
+          echo "мосты, объявленные оболочкой: ${BRIDGES:-нет}"
+          export BRIDGES
+          cd /tmp
+          npm init -y > /dev/null 2>&1
+          npm i puppeteer-core@23 --no-audit --no-fund > /dev/null 2>&1
+          cat > /tmp/smoke.js <<'JS'
+          const puppeteer = require('puppeteer-core');
+          const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+          (async () => {
+            const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new',
+              args: ['--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'] });
+            const p = await b.newPage();
+            await p.setViewport({ width: 1100, height: 700 });
+            await p.evaluateOnNewDocument((names) => {
+              window.__bridgeCalls = [];
+              for (const name of names) {
+                window[name] = new Proxy({}, { get: (t, prop) => (...args) => {
+                  window.__bridgeCalls.push(String(prop));
+                  const cb = args.find(a => typeof a === 'function');
+                  if (cb) setTimeout(() => cb(), 30);
+                  return /^(get|read|load|is|has)/i.test(String(prop)) ? '' : undefined;
+                }, has: () => true });
+              }
+            }, (process.env.BRIDGES || '').split(',').filter(Boolean));
+            const errors = [];
+            p.on('pageerror', e => errors.push('pageerror: ' + String(e).slice(0, 200)));
+            p.on('console', m => { if (m.type() === 'error' && !/ERR_FILE_NOT_FOUND/.test(m.text())) errors.push(m.text().slice(0, 200)); });
+            await p.goto('file:///tmp/page.html', { waitUntil: 'load', timeout: 120000 });
+            await sleep(8000);
+            const before = await p.evaluate(() => ({
+              title: document.title,
+              canvas: document.querySelectorAll('canvas').length,
+              text: (document.body.innerText || '').replace(/\s+/g, ' ').slice(0, 120)
+            }));
+            await p.evaluate(() => {
+              const b = [...document.querySelectorAll('button, a')].find(x => /play|start|играть|начать/i.test(x.textContent || ''));
+              if (b) b.click();
+            });
+            await sleep(12000);
+            const after = await p.evaluate(() => ({
+              canvas: [...document.querySelectorAll('canvas')].map(c => [c.width, c.height]),
+              text: (document.body.innerText || '').replace(/\s+/g, ' ').slice(0, 160)
+            }));
+            const bridge = await p.evaluate(() => {
+              try { if (typeof showAd === 'function') showAd(() => {}); } catch (e) {}
+              return window.__bridgeCalls || [];
+            });
+            await sleep(1500);
+            await p.screenshot({ path: '/tmp/page.png' });
+            console.log(JSON.stringify({ before, after, bridge, errors }, null, 1));
+            const wantBridge = (process.env.BRIDGES || '').split(',').filter(Boolean);
+            if (wantBridge.length && bridge.length === 0) {
+              console.error('страница не позвала мост ' + wantBridge.join(',') + ' — оболочка и страница не связаны');
+              process.exit(1);
+            }
+            if (errors.length) { console.error('ошибки на странице: ' + errors.length); process.exit(1); }
+            if (!before.canvas) { console.error('на странице нет canvas'); process.exit(1); }
+            await b.close();
+          })().catch(e => { console.error('FAIL', e.message); process.exit(1); });
+          JS
+          node /tmp/smoke.js
+
+      - name: Переключение 11 языков — ошибки консоли недопустимы
+        run: |
+          set -euo pipefail
+          cd /tmp
+          cat > /tmp/langs.js <<'LANGSJS'
+          const puppeteer = require('puppeteer-core');
+          const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+          const page = process.argv[2];
+          const LANGS = ['en','uk','fr','de','es','it','zh','ja','ar','hi','ru'];
+          (async () => {
+            const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new',
+              args: ['--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader'] });
+            const p = await b.newPage();
+            await p.setViewport({ width: 1100, height: 700 });
+            let errors = [];
+            p.on('pageerror', e => errors.push('pageerror: ' + String(e.message || e).slice(0, 160)));
+            p.on('console', m => { if (m.type() === 'error') { const t = m.text();
+              if (!/ERR_FILE_NOT_FOUND|frame-ancestors/.test(t)) errors.push('console: ' + t.slice(0, 160)); } });
+            await p.goto('file://' + page, { waitUntil: 'load', timeout: 180000 });
+            await sleep(6000);
+            const mech = await p.evaluate(() => typeof setLang === 'function' ? 'setLang'
+              : (typeof setLanguage === 'function' ? 'setLanguage'
+              : (document.querySelector('#languageButtons [data-lang], #languageButtons button, #langGrid [data-lang]') ? 'buttons' : 'none')));
+            if (mech === 'none') { console.error('нет переключателя языков (setLang/setLanguage/#languageButtons)'); process.exit(1); }
+            const failed = [];
+            for (const code of LANGS) {
+              const before = errors.length;
+              const res = await p.evaluate((c, m) => {
+                try {
+                  if (m === 'setLang' || m === 'setLanguage') { window[m](c); return true; }
+                  const host = document.querySelector('#languageButtons') || document;
+                  const el = host.querySelector('[data-lang="' + c + '"], [data-lang="' + c.toUpperCase() + '"]');
+                  if (!el) return 'нет кнопки';
+                  el.click(); return true;
+                } catch (e) { return 'throw: ' + (e.message || e); }
+              }, code, mech);
+              await sleep(1200);
+              if (res !== true || errors.length > before) failed.push(code + ' (' + res + ', ошибок ' + (errors.length - before) + ')');
+            }
+            if (errors.length) console.error('ошибки на странице: ' + errors.length + '\n' + errors.slice(0, 8).join('\n'));
+            if (failed.length) { console.error('языки с проблемами (' + mech + '): ' + failed.join(' | ')); process.exit(1); }
+            console.log('11 языков переключены через ' + mech + ', ошибок в консоли нет');
+            await b.close();
+          })().catch(e => { console.error('FAIL ' + e.message); process.exit(1); });
+          LANGSJS
+          node /tmp/langs.js /tmp/page.html
+
+      - name: Манифест APK — пакет, versionCode, minSdk/targetSdk, разрешения
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          AAPT2=$(ls "$SDK"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1)
+          if [ -z "$AAPT2" ]; then
+            "$SDK/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0" > /dev/null 2>&1 || true
+            AAPT2=$(ls "$SDK"/build-tools/*/aapt2 | sort -V | tail -1)
+          fi
+          echo "aapt2: $AAPT2"
+          APK=$(ls dist/*.apk | grep -v -- '-signed.apk$' | head -1)
+          "$AAPT2" dump badging "$APK" > /tmp/badging.txt
+          grep -E "^(package|sdkVersion|targetSdkVersion|launchable-activity|application-label:)" /tmp/badging.txt | tee /tmp/manifest.txt
+          grep "^uses-permission" /tmp/badging.txt | sort | tee -a /tmp/manifest.txt
+          PKG=$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" /tmp/badging.txt)
+          VC=$(sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" /tmp/badging.txt | head -1)
+          MINSDK=$(sed -n "s/^sdkVersion:'\([0-9]*\)'.*/\1/p" /tmp/badging.txt)
+          TARGET=$(sed -n "s/^targetSdkVersion:'\([0-9]*\)'.*/\1/p" /tmp/badging.txt)
+          ACT=$(grep -c '^launchable-activity' /tmp/badging.txt || true)
+          WANT_CODE=$(grep '^versionCode=' build-info.txt | cut -d= -f2)
+          WANT_PKG=$(grep -oE "applicationId [\"'][^\"']*[\"']" android-source/app/build.gradle | head -1 | sed -E "s/.*[\"']([^\"']*)[\"']/\1/")
+          echo "applicationId в build.gradle: '$WANT_PKG'"
+          echo "пакет: $PKG (в сборке $WANT_PKG), versionCode: $VC (в сборке $WANT_CODE), minSdk: $MINSDK, targetSdk: $TARGET, launchable-activity: $ACT"
+          [ "$PKG" = "$WANT_PKG" ] || { echo "::error::имя пакета в манифесте $PKG не совпадает с applicationId $WANT_PKG"; exit 1; }
+          [ "$VC" = "$WANT_CODE" ] || { echo "::error::versionCode в манифесте $VC не совпадает со сборкой $WANT_CODE"; exit 1; }
+          [ "$ACT" -ge 1 ] || { echo "::error::в манифесте нет launchable-activity — APK нечего запускать"; exit 1; }
+          echo "манифест сходится"
+          ACTNAME=$(sed -n "s/^launchable-activity: name='\([^']*\)'.*/\1/p" /tmp/badging.txt | head -1)
+          APPNAME=$(grep -o 'android:name="[^"]*Application"' android-source/app/src/main/AndroidManifest.xml | head -1 | sed 's/.*="\(.*\)"/\1/')
+          printf '%s\n%s\n' "$ACTNAME" "$APPNAME" > /tmp/expected-classes.txt
+          echo "ожидаемые классы: $ACTNAME, $APPNAME"
+
+      - name: Классы приложения и активности в DEX
+        run: |
+          set -euo pipefail
+          APK=$(ls dist/*.apk | grep -v -- '-signed.apk$' | head -1)
+          python3 - "$APK" /tmp/expected-classes.txt <<'PYEOF'
+          import sys, zipfile, struct
+          def uleb(b, i):
+              r = 0; s = 0
+              while True:
+                  x = b[i]; i += 1; r |= (x & 0x7f) << s; s += 7
+                  if not x & 0x80: return r, i
+          def strings(data):
+              if data[:4] != b'dex\n': return []
+              n, off = struct.unpack('<II', data[0x38:0x40]); out = []
+              for i in range(n):
+                  so = struct.unpack('<I', data[off+4*i:off+4*i+4])[0]
+                  _, j = uleb(data, so); e = data.index(b'\x00', j)
+                  out.append(data[j:e].decode('utf-8', 'replace'))
+              return out
+          apk, want_file = sys.argv[1], sys.argv[2]
+          z = zipfile.ZipFile(apk)
+          pool = set()
+          for n in z.namelist():
+              if n.endswith('.dex'): pool |= set(strings(z.read(n)))
+          want = [l.strip() for l in open(want_file) if l.strip()]
+          bad = 0
+          for w in want:
+              d = 'L' + w.replace('.', '/') + ';'
+              if d in pool: print('ок: класс в DEX — ' + w)
+              else: print('::error::класса нет в DEX: ' + w); bad = 1
+          forbid = ['com/zalazer/zaglobe/test']
+          forbid += [x for x in __import__('os').environ.get('FORBIDDEN_EXTRA', '').split(',') if x]
+          for f in forbid:
+              hits = [x for x in pool if f in x]
+              if hits:
+                  print('::error::в DEX осталась строка ' + f + ': ' + ', '.join(hits[:5]))
+                  bad = 1
+              else:
+                  print('ок: строки ' + f + ' в DEX нет')
+          raise SystemExit(bad)
+          PYEOF
+
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        if: always()
+        with:
+          retention-days: 1
+          name: verify-evidence
+          path: |
+            /tmp/page.png
+            /tmp/shot.png
+            /tmp/logcat.txt
+          if-no-files-found: ignore
+
+  emulator-linux:
+    needs: build
+    # Проверка запуска активности. Не блокирует подпись и выкладку: если эмулятор
+    # в CI не поднимается, выпуск фиксируется по проверкам без него.
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Пакеты сборки из ветки ci-pkg
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin ci-pkg
+          git checkout FETCH_HEAD -- dist build-info.txt
+      - name: Разрешить KVM для эмулятора
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+      - name: Поставить APK на эмулятор и запустить игру
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          emulator-boot-timeout: 900
+          cores: 4
+          target: default
+          profile: pixel_2
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -verbose
+          script: bash .github/scripts/emulator-check.sh
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        if: always()
+        with:
+          retention-days: 1
+          name: emulator-linux-evidence
+          path: |
+            /tmp/logcat.txt
+            /tmp/shot.png
+          if-no-files-found: ignore
+
+  emulator-macos:
+    needs: build
+    if: ${{ github.event.inputs.emulator_macos == 'yes' }}
+    continue-on-error: true
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Пакеты сборки из ветки ci-pkg
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin ci-pkg
+          git checkout FETCH_HEAD -- dist build-info.txt
+      - name: Поставить APK на эмулятор и запустить игру (macOS)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: default
+          arch: arm64-v8a
+          disable-animations: true
+          emulator-boot-timeout: 900
+          script: bash .github/scripts/emulator-check.sh
+
+  sign:
+    needs: [build, verify]
+    if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') }}
+    environment:
+      name: release
+      url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Пакеты сборки из ветки ci-pkg
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin ci-pkg
+          git checkout FETCH_HEAD -- dist build-info.txt
+
+      - name: Подписать APK ключом Zalazer v2 и проверить сертификат
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          APKSIGNER=$(ls "$SDK"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
+          echo "apksigner: $APKSIGNER"
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/zalazer.jks"
+          APK=$(ls dist/*.apk | grep -v -- '-signed.apk$' | head -1)
+          SIGNED="dist/$(basename "${APK%.apk}")-signed.apk"
+          "$APKSIGNER" sign --ks "$RUNNER_TEMP/zalazer.jks" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
+            --v2-signing-enabled true --v3-signing-enabled true --out "$SIGNED" "$APK"
+          rm -f "$RUNNER_TEMP/zalazer.jks"
+          "$APKSIGNER" verify -v --print-certs "$SIGNED" | tee "$RUNNER_TEMP/verify.txt"
+          grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/verify.txt"
+          grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" "$RUNNER_TEMP/verify.txt"
+          FPR=$(grep -m1 "SHA-256 digest:" "$RUNNER_TEMP/verify.txt" | sed 's/.*SHA-256 digest: //' | tr 'A-F' 'a-f' | tr -d ':')
+          case "$FPR" in
+            27ed5b06*) echo "сертификат Zalazer v2: $FPR" ;;
+            *) echo "ОШИБКА: сертификат $FPR не совпадает с ключом Zalazer v2"; exit 1 ;;
+          esac
+          echo "FPR=$FPR" >> "$GITHUB_ENV"
+          sha256sum "$SIGNED" | tee "$RUNNER_TEMP/signed.sha256"
+          stat -c%s "$SIGNED" > "$RUNNER_TEMP/signed.bytes"
+
+      - name: Записать sha256 подписанного APK в RELEASE-файл
+        run: |
+          set -euo pipefail
+          SHA=$(cut -d' ' -f1 "$RUNNER_TEMP/signed.sha256")
+          SIGNED=$(awk '{print $2}' "$RUNNER_TEMP/signed.sha256")
+          BYTES=$(cat "$RUNNER_TEMP/signed.bytes")
+          VER=$(tr -d '[:space:]' < VERSION)
+          CODE=$(grep -o "versionCode [0-9]*" android-source/app/build.gradle | head -1 | awk '{print $2}')
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then OUT=RELEASE.md; else OUT=RELEASE-candidate.md; fi
+          echo "OUT=$OUT" >> "$GITHUB_ENV"
+          OUT="$OUT" SHA="$SHA" SIGNED="$SIGNED" BYTES="$BYTES" CODE="$CODE" VER="$VER" FPR="$FPR" \
+            GIT_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" python3 - <<'PYEOF'
+          import os, re
+          out = os.environ['OUT']
+          block = (
+              "<!-- ci-sign:begin -->\n"
+              "## Подпись CI\n\n"
+              f"- versionCode: {os.environ['CODE']}, версия {os.environ['VER']}\n"
+              f"- подписанный APK: {os.path.basename(os.environ['SIGNED'])}, {os.environ['BYTES']} байт\n"
+              f"- sha256 подписанного APK: {os.environ['SHA']}\n"
+              f"- сертификат SHA-256: {os.environ['FPR']}; apksigner verify: v2 true, v3 true\n"
+              f"- прогон: {os.environ['GIT_URL']}\n"
+              "<!-- ci-sign:end -->\n"
+          )
+          text = open(out, encoding='utf-8').read() if os.path.exists(out) else ''
+          text = re.sub(r'<!-- ci-sign:begin -->.*?<!-- ci-sign:end -->\n?', '', text, flags=re.S)
+          if text and not text.endswith('\n'):
+              text += '\n'
+          if text:
+              text += '\n'
+          open(out, 'w', encoding='utf-8').write(text + block)
+          print(open(out, encoding='utf-8').read())
+          PYEOF
+          git config user.name Zalazer
+          git config user.email Zalazer@users.noreply.github.com
+          git add "$OUT"
+          git commit -m "release: sha256 подписанного APK (code$CODE)" || echo "RELEASE-файл не изменился"
+          # main мог уйти вперёд за время сборки: подтягиваем и пробуем ещё раз
+          for i in 1 2 3; do
+            if git push origin HEAD:main; then break; fi
+            echo "push отклонён, подтягиваю main (попытка $i)"
+            git pull --rebase --autostash origin main || true
+            sleep 5
+          done
+          git push origin HEAD:main
+
+      - name: Подписанный APK в ветку ci-signed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          SIGNED=$(awk '{print $2}' "$RUNNER_TEMP/signed.sha256")
+          SHA=$(cut -d' ' -f1 "$RUNNER_TEMP/signed.sha256")
+          BYTES=$(cat "$RUNNER_TEMP/signed.bytes")
+          WORK=$(mktemp -d)
+          git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$WORK"
+          cd "$WORK"
+          if git fetch --depth 1 origin ci-signed 2>/dev/null; then git checkout -B ci-signed FETCH_HEAD; else git checkout --orphan ci-signed; git rm -rf . > /dev/null 2>&1 || true; fi
+          git config user.name Zalazer
+          git config user.email Zalazer@users.noreply.github.com
+          rm -f ./*.apk ./*.sha256 ./*.txt 2>/dev/null || true
+          NAME=$(basename "$SIGNED")
+          cp "$GITHUB_WORKSPACE/$SIGNED" "$NAME"
+          printf '%s  %s\n%s байт\n' "$SHA" "$NAME" "$BYTES" > "${NAME%.apk}.sha256"
+          git add -A
+          git commit -m "подписанный APK $SHA" || true
+          git push origin ci-signed
+
+      - name: Подписанный APK на полку ({{GAME}}-latest)
+        env:
+          FILES_TOKEN: ${{ secrets.FILES_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FILES_TOKEN:-}" ]; then echo "::error::FILES_TOKEN не задан — APK на полку не положен"; exit 1; fi
+          export GH_TOKEN="$FILES_TOKEN"
+          SIGNED=$(awk '{print $2}' "$RUNNER_TEMP/signed.sha256")
+          SHA=$(cut -d' ' -f1 "$RUNNER_TEMP/signed.sha256")
+          TAG="{{GAME}}-latest"
+          gh release view "$TAG" --repo Zalazer/zalazer-files > /dev/null 2>&1 || gh release create "$TAG" --repo Zalazer/zalazer-files --title "{{GAME}}" --notes "Последние пакеты" > /dev/null
+          cp "$SIGNED" /tmp/{{GAME}}.apk
+          printf '%s  %s\n' "$SHA" "{{GAME}}.apk" > /tmp/{{GAME}}.apk.sha256
+          gh release delete-asset "$TAG" {{GAME}}.apk --repo Zalazer/zalazer-files --yes > /dev/null 2>&1 || true
+          gh release upload "$TAG" /tmp/{{GAME}}.apk --repo Zalazer/zalazer-files --clobber
+          GOT=$(gh release view "$TAG" --repo Zalazer/zalazer-files --json assets --jq '.assets[] | select(.name=="{{GAME}}.apk") | .size')
+          WANT=$(stat -c%s /tmp/{{GAME}}.apk)
+          echo "полка: {{GAME}}.apk ожидали $WANT, на полке $GOT, sha256 $SHA"
+          [ "$WANT" = "$GOT" ] || { echo "::error::на полке не тот размер APK"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          retention-days: 1
+          name: signed
+          path: |
+            dist/*-signed.apk
+            ${{ env.OUT }}
+            build-info.txt
+          if-no-files-found: error
+
+  # Полка zalazer-files держит только последнее: старые zip удаляются, имя с версией.
+  shelf:
+    needs: [build, verify]
+    if: ${{ needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: release
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Десктопные zip на полку zalazer-files
+        env:
+          FILES_TOKEN: ${{ secrets.FILES_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FILES_TOKEN:-}" ]; then echo "::error::FILES_TOKEN не задан — полка не обновлена, прогон падает"; exit 1; fi
+          export GH_TOKEN="$FILES_TOKEN"
+          VER=$(tr -d '[:space:]' < VERSION)
+          TAG="{{GAME}}-latest"
+          TMP=$(mktemp -d)
+          gh release download desktop-latest --pattern '*.zip' --dir "$TMP"
+          gh release view "$TAG" --repo Zalazer/zalazer-files > /dev/null 2>&1 || gh release create "$TAG" --repo Zalazer/zalazer-files --title "{{GAME}}" --notes "Последние пакеты" > /dev/null
+          gh release view "$TAG" --repo Zalazer/zalazer-files --json assets --jq '.assets[].name' | grep -E '\.zip$' | while read -r n; do
+            gh release delete-asset "$TAG" "$n" --repo Zalazer/zalazer-files --yes > /dev/null 2>&1 || true
+          done
+          for CH in linux windows; do
+            SRC=$(find "$TMP" -maxdepth 1 -name "*-$CH.zip" -type f | head -1)
+            if [ -z "$SRC" ]; then echo "::warning::нет пакета $CH в этом прогоне"; continue; fi
+            NEW="{{GAME}}-$VER-$CH-x64.zip"
+            cp "$SRC" "$TMP/$NEW"
+            gh release upload "$TAG" "$TMP/$NEW" --repo Zalazer/zalazer-files --clobber
+          done
+          for CH in linux windows; do
+            NEW="{{GAME}}-$VER-$CH-x64.zip"
+            WANT=$(stat -c%s "$TMP/$NEW" 2>/dev/null || echo 0)
+            GOT=$(gh release view "$TAG" --repo Zalazer/zalazer-files --json assets --jq ".assets[] | select(.name==\"$NEW\") | .size")
+            echo "полка: $NEW ожидали $WANT, на полке $GOT"
+            if [ "$WANT" = "0" ] || [ "$GOT" != "$WANT" ]; then echo "::error::на полке нет $NEW нужного размера"; exit 1; fi
+          done
+
+  publish:
+    needs: sign
+    if: ${{ github.event.inputs.publish == 'yes' || startsWith(github.ref, 'refs/tags/v') }}
+    environment:
+      name: release
+      url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+      FILES_REPO: ${{ secrets.FILES_REPO }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Пакеты сборки из ветки ci-pkg
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin ci-pkg
+          git checkout FETCH_HEAD -- dist build-info.txt
+
+      - name: Подписанный APK из ветки ci-signed
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin ci-signed
+          git checkout FETCH_HEAD -- '*.apk'
+          mkdir -p dist
+          for f in ./*.apk; do cp "$f" "dist/$(basename "$f")"; done
+          ls -l dist/*.apk
+
+      - name: Десктопные zip из релиза desktop-latest (в транспорте их нет, они больше 90 МБ)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release download desktop-latest --pattern '*.zip' --dir dist --clobber
+          ls -l dist/*.zip
+
+      - name: itch.io
+        if: ${{ env.BUTLER_API_KEY != '' }}
+        env:
+          ITCH_USER: ${{ secrets.ITCH_USER }}
+          ITCH_GAME: ${{ secrets.ITCH_GAME }}
+        run: |
+          set -e
+          VER=$(tr -d '[:space:]' < VERSION)
+          NAME=$(basename "$PWD")
+          curl -sL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip -d butler && chmod +x butler/butler
+          # Android-канал: подписанный APK из этого прогона
+          APK=$(ls dist/*-signed.apk 2>/dev/null | head -1 || true)
+          if [ -n "$APK" ]; then ./butler/butler push "$APK" "$ITCH_USER/$ITCH_GAME:android" --userversion "$VER"; else echo "::warning::нет подписанного APK для канала android"; fi
+          for ch in windows linux html5; do
+            f=$(ls "dist/$NAME-$VER-$ch.zip" 2>/dev/null || true)
+            if [ -n "$f" ]; then ./butler/butler push "$f" "$ITCH_USER/$ITCH_GAME:$ch" --userversion "$VER"; fi
+          done
+          ./butler/butler status "$ITCH_USER/$ITCH_GAME"
+
+      - name: Публичный репозиторий файлов
+        if: ${{ env.FILES_REPO != '' }}
+        env:
+          FILES_TOKEN: ${{ secrets.FILES_TOKEN }}
+        run: |
+          set -e
+          VER=$(tr -d '[:space:]' < VERSION)
+          NAME=$(basename "$PWD")
+          git clone --depth 1 "https://x-access-token:$FILES_TOKEN@github.com/$FILES_REPO.git" files
+          mkdir -p "files/$NAME/$VER"
+          # В файловый репозиторий идут только APK и контрольные суммы: десктопные zip
+          # весят 130–165 МБ, а GitHub не принимает файлы больше 100 МБ.
+          cp dist/*-signed.apk dist/SHA256SUMS.txt "files/$NAME/$VER/"
+          cd files
+          git add -A
+          if git diff --cached --quiet; then
+            echo "файловый репозиторий уже содержит v$VER — коммитить нечего"
+          else
+            git -c user.name=Zalazer -c user.email=Zalazer@users.noreply.github.com commit -m "v$VER"
+            git push
+          fi
+
+      - name: Релиз в закрытом репозитории (только по тегу)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VER=$(tr -d '[:space:]' < VERSION)
+          gh release create "v$VER" dist/* build-info.txt \
+            --title "v$VER" --notes "Версия $VER" --verify-tag \
+          || gh release upload "v$VER" dist/* build-info.txt --clobber
