@@ -91,21 +91,20 @@ fichess 372, chronomonsters 431, zasalom 527). Эти различия надо 
 
 ## Состояние сведения на 29.12.2026, 20:22
 
-Шаблон уже содержит блоки подписи на хостинге (тулчейн ~/tc, выкладка неподписанного APK в
-ветку ci-artifacts, забор подписанного с хостинга) под `vars.TOOLCHAIN == 'tc'` и
-`vars.SIGN_MODE == 'hosting'`.
-
-| Игра | Job-ы | Шагов в шаблоне / в игре | Что осталось |
+| Игра | Job-ы | Шагов шаблон/игра | Что осталось |
 |---|---|---|---|
-| zachess | совпадают | 37 / 37 | ничего, шаблон и есть её конвейер |
-| zacheckers | совпадают | 37 / 38 | внести 2 шага сборки страницы из частей под `PAGE_PARTS=yes`; имя шага про desktop zip свести к одному |
-| zaglobe | совпадают | 36 / 36 | другая раскладка подписи и полки: подписанный APK в ci-artifacts, полка zip-ов внутри publish |
-| fichess | совпадают | 35 / 32 | в шаблоне 4 шага, которых в fichess нет (публичный файловый репозиторий, релиз по тегу, desktop zip из desktop-latest, подписанный из ci-signed) — это пробелы самой fichess, их и надо принять; в игре один шаг с другим именем (полка zip-ов) |
-| chronomonsters | совпадают | 30 / 27 | то же, что у fichess, плюс нет шага «11 языков» |
-| zasalom | совпадают | 30 / 26 | внести 3 шага apktool-сборки под `BUILD_KIND=apktool`; убрать неприменимые шаги Gradle-сборки (манифест, DEX, ассеты) |
+| zachess | совпадают | 37 / 37 | ничего: шаблон и есть её конвейер |
+| zacheckers | совпадают | 38 / 38 | одно название шага (про desktop zip) — сведётся при миграции |
+| zaglobe | совпадают | 37 / 36 | другая раскладка подписи и полки: подписанный APK в ci-artifacts, полка zip-ов внутри publish; внести как блок под `SIGN_LAYOUT=inline` |
+| fichess | совпадают | 33 / 32 | в шаблоне три шага, которых в fichess нет: публичный файловый репозиторий, релиз по тегу, desktop zip из desktop-latest. Это пробелы fichess, при миграции она их получит |
+| chronomonsters | совпадают | 28 / 27 | то же плюс нет шага «11 языков» |
+| zasalom | совпадают | 27 / 26 | то же; шаги apktool-сборки в шаблоне уже есть под `BUILD_KIND=apktool` |
+
+Охран на шагах: `vars.SIGN_MODE`, `vars.EMULATOR`, `vars.SHELF`, `vars.PUBLISH`, `vars.PAGE_PARTS`,
+`vars.BUILD_KIND`, `vars.TOOLCHAIN`, `vars.SHELF_ZIPS`.
 
 `ci/render.sh <игра> --write` отказывается писать в репозиторий, пока в `ci/games/<игра>.env`
 стоит `MIGRATED=no`.
 
 Переключатели: `BUILD_KIND` (gradle|apktool), `TOOLCHAIN` (sdk|tc), `SIGN_MODE` (ci|hosting),
-`DESKTOP`, `EMULATOR`, `SHELF`, `PUBLISH`, `PAGE_PARTS`, `MIGRATED`.
+`DESKTOP`, `EMULATOR`, `SHELF`, `SHELF_ZIPS`, `PUBLISH`, `PAGE_PARTS`, `MIGRATED`.

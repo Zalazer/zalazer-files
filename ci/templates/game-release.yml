@@ -158,6 +158,7 @@ jobs:
         run: node build/version.js
 
       - name: Страница в ассетах — читаемая, sha совпадает с src
+        if: vars.PAGE_PARTS != 'yes'
         run: |
           set -euo pipefail
           # В ассетах должна лежать та же читаемая страница, что src/index.html:
@@ -178,13 +179,74 @@ jobs:
           [ "$bad" = 0 ] || exit 1
           echo "все копии страницы совпадают с src/index.html"
 
+      - name: Страница из частей — сборка и сверка sha
+        if: vars.PAGE_PARTS == 'yes'
+        run: |
+          set -euo pipefail
+          # Страница собирается из трёх частей: разметка из отданного пакета
+          # (src/page/shell.html), движок и игра (src/index.html), восстановленный
+          # рекламный модуль (src/page/ads-saves-appearance.js). Если части
+          # поменялись, меняется и sha — его надо осознанно обновить в
+          # src/page/PAGE.sha256 вместе с записью в RELEASE.md.
+          python3 build/assemble-page.py build/page-readable.html
+          GOT=$(sha256sum build/page-readable.html | cut -d' ' -f1)
+          WANT=$(cut -d' ' -f1 src/page/PAGE.sha256)
+          ASSET=$(sha256sum android/assets/ZaCheckers.test.html | cut -d' ' -f1)
+          APKASSET=$(sha256sum android-source/app/src/main/assets/ZaCheckers.test.html | cut -d' ' -f1)
+          echo "собрано:          $GOT"
+          echo "эталон:           $WANT"
+          echo "android/assets:   $ASSET"
+          echo "assets в android-source: $APKASSET"
+          [ "$GOT" = "$WANT" ] || { echo "::error::страница из частей не совпадает с эталоном src/page/PAGE.sha256"; exit 1; }
+          [ "$GOT" = "$ASSET" ] || { echo "::error::android/assets/ZaCheckers.test.html не совпадает со страницей из частей"; exit 1; }
+          [ "$GOT" = "$APKASSET" ] || { echo "::error::android-source/.../ZaCheckers.test.html не совпадает со страницей из частей"; exit 1; }
+          # Страница в ассетах — читаемая: обфускация ровно один проход, в protect-assets.js.
+
       - name: Собрать неподписанный APK из android-source
+        if: vars.BUILD_KIND != 'apktool'
         run: |
           set -euo pipefail
           : > /tmp/tc-env.sh
           SCRIPT=$(ls android-source/build-unsigned-*.sh | head -1)
           echo "сборочный скрипт: $SCRIPT"
           bash "$SCRIPT"
+
+      - name: Обфусцированная страница из читаемого исходника (src/)
+        if: vars.BUILD_KIND == 'apktool'
+        run: |
+          set -euo pipefail
+          npm ci --prefix android-source/build-support --ignore-scripts --no-audit --no-fund
+          rm -rf build/page-src && mkdir -p build/page-src
+          cp src/index.html build/page-src/index.html
+          ZG_ASSETS_SRC="$(pwd)/build/page-src" ZG_ASSETS_OUT="$(pwd)/android-source/build/split-release/protected-assets" \
+            node android-source/build-support/protect-assets.js
+          sha256sum android-source/build/split-release/protected-assets/index.html
+
+      - name: apktool для сборки оболочки из android/
+        if: vars.BUILD_KIND == 'apktool'
+        run: |
+          set -euo pipefail
+          curl -sSL -o /tmp/apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.9.3/apktool_2.9.3.jar
+          java -jar /tmp/apktool.jar --version
+
+      - name: Оболочка из android/ (code44, GeckoView) с обфусцированной страницей
+        if: vars.BUILD_KIND == 'apktool'
+        run: |
+          set -euo pipefail
+          PAGE=$(ls android-source/build/split-release/protected-assets/*.html | grep -v '\.original\.html' | head -1)
+          echo "страница из читаемого исходника: $PAGE"
+          cp "$PAGE" android/assets/smooth-game.html
+          bash build/fetch-libs.sh
+          APKTOOL=/tmp/apktool.jar bash build/apk.sh
+          APK=dist/zasalom-unsigned.apk
+          rm -rf /tmp/apkchk
+          java -jar /tmp/apktool.jar d -s -f -o /tmp/apkchk "$APK" > /dev/null
+          CODE=$(grep -o 'versionCode: [0-9]*' /tmp/apkchk/apktool.yml | awk '{print $2}' | head -1)
+          IN_PAGE=$(unzip -p "$APK" assets/smooth-game.html | sha256sum | cut -d' ' -f1)
+          SRC_PAGE=$(sha256sum "$PAGE" | cut -d' ' -f1)
+          echo "versionCode=$CODE страница_в_apk=$IN_PAGE страница_исходника=$SRC_PAGE"
+          [ "$CODE" = "44" ] || { echo "ОШИБКА: versionCode $CODE, ожидается 44"; exit 1; }
+          [ "$IN_PAGE" = "$SRC_PAGE" ] || { echo "ОШИБКА: страница внутри APK не совпадает с собранной"; exit 1; }
 
       - name: Пакеты web/desktop из обфусцированной страницы
         run: |
@@ -366,6 +428,7 @@ jobs:
           echo "PAGE_SHA=$GOT" >> "$GITHUB_ENV"
 
       - name: "Состав ассетов в APK — сверка с android/assets"
+        if: vars.BUILD_KIND != 'apktool'
         run: |
           set -euo pipefail
           APK=$(ls dist/*.apk | grep -v -- '-signed.apk$' | head -1)
@@ -501,6 +564,7 @@ jobs:
           node /tmp/langs.js /tmp/page.html
 
       - name: Манифест APK — пакет, versionCode, minSdk/targetSdk, разрешения
+        if: vars.BUILD_KIND != 'apktool'
         run: |
           set -euo pipefail
           SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
@@ -533,6 +597,7 @@ jobs:
           echo "ожидаемые классы: $ACTNAME, $APPNAME"
 
       - name: Классы приложения и активности в DEX
+        if: vars.BUILD_KIND != 'apktool'
         run: |
           set -euo pipefail
           APK=$(ls dist/*.apk | grep -v -- '-signed.apk$' | head -1)
@@ -573,6 +638,24 @@ jobs:
                   print('ок: строки ' + f + ' в DEX нет')
           raise SystemExit(bad)
           PYEOF
+
+      - name: Согласованность рекламного пути (страница и оболочка)
+        if: vars.PAGE_PARTS == 'yes'
+        run: |
+          set -euo pipefail
+          # Рекламу показывает оболочка, но только если страница объявила хук:
+          # оболочка опрашивает window.ZGIsAdBreakPending(). Если одна сторона
+          # объявила, а другая нет — путь мёртв, и это надо видеть в логе.
+          PAGE_HOOKS=$(grep -c 'ZGIsAdBreakPending' /tmp/page.html || true)
+          SHELL_POLL=$(grep -rl 'ZGIsAdBreakPending' android-source --include=*.java | wc -l)
+          PAGE_FALLBACK=$(grep -c 'function showAd' /tmp/page.html || true)
+          echo "страница: хук ZGIsAdBreakPending — $PAGE_HOOKS, своя реклама showAd — $PAGE_FALLBACK; оболочка опрашивает хук — $SHELL_POLL файл(ов)"
+          if [ "$SHELL_POLL" -gt 0 ] && [ "$PAGE_HOOKS" -eq 0 ]; then
+            echo "::warning::оболочка опрашивает ZGIsAdBreakPending, а страница его не объявляет — нативная реклама не покажется, работает только реклама самой страницы"
+          fi
+          if [ "$PAGE_HOOKS" -gt 0 ] && [ "$SHELL_POLL" -eq 0 ]; then
+            echo "::warning::страница объявляет ZGIsAdBreakPending, а оболочка его не опрашивает — хук не используется"
+          fi
 
       - uses: actions/upload-artifact@v4
         continue-on-error: true
@@ -870,6 +953,7 @@ jobs:
           git checkout FETCH_HEAD -- dist build-info.txt
 
       - name: Подписанный APK из ветки ci-signed
+        if: vars.SIGN_MODE == 'ci'
         run: |
           set -euo pipefail
           git fetch --depth=1 origin ci-signed
@@ -927,6 +1011,31 @@ jobs:
             git -c user.name=Zalazer -c user.email=Zalazer@users.noreply.github.com commit -m "v$VER"
             git push
           fi
+
+      - name: Полка zalazer-files — обновить zip для Windows и Linux
+        if: vars.SHELF_ZIPS == 'yes'
+        if: ${{ env.FILES_TOKEN != '' }}
+        env:
+          FILES_TOKEN: ${{ secrets.FILES_TOKEN }}
+        run: |
+          set -euo pipefail
+          API=https://api.github.com/repos/Zalazer/zalazer-files
+          REL=$(curl -sS -H "Authorization: Bearer $FILES_TOKEN" "$API/releases/tags/fichess-latest" | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')
+          asset_id() { curl -sS -H "Authorization: Bearer $FILES_TOKEN" "$API/releases/$REL" | python3 -c "import json,sys;d=json.load(sys.stdin);print(next((a['id'] for a in d['assets'] if a['name']=='$1'),''))"; }
+          for pair in linux:fichess-linux-x64.zip windows:fichess-win-x64.zip; do
+            CH=${pair%%:*}; NAME=${pair#*:}
+            SRC=$(find dist -name "*-$CH.zip" -type f | head -1)
+            [ -n "$SRC" ] || { echo "::warning::пакета для $CH нет в транспорте этого прогона — полка не обновлена"; continue; }
+            WANT=$(sha256sum "$SRC" | cut -d' ' -f1)
+            OLD=$(asset_id "$NAME")
+            [ -n "$OLD" ] && curl -sS -X DELETE -H "Authorization: Bearer $FILES_TOKEN" "$API/releases/assets/$OLD"
+            curl -sS -X POST -H "Authorization: Bearer $FILES_TOKEN" -H "Content-Type: application/octet-stream" --data-binary @"$SRC" "https://uploads.github.com/repos/Zalazer/zalazer-files/releases/$REL/assets?name=$NAME" -o /dev/null
+            NEW=$(asset_id "$NAME")
+            curl -sSL -H "Authorization: Bearer $FILES_TOKEN" -H "Accept: application/octet-stream" -o /tmp/check.zip "$API/releases/assets/$NEW"
+            GOT=$(sha256sum /tmp/check.zip | cut -d' ' -f1)
+            echo "полка: $NAME sha256 $GOT"
+            [ "$WANT" = "$GOT" ] || { echo "ОШИБКА: скачанный с полки $NAME не совпал с собранным"; exit 1; }
+          done
 
       - name: Релиз в закрытом репозитории (только по тегу)
         if: startsWith(github.ref, 'refs/tags/v')
