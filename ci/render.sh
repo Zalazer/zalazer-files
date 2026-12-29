@@ -13,6 +13,7 @@ TPL="$ROOT/ci/templates/game-release.yml"
 . "$ENVF"
 OUT=$(sed -e "s|{{GAME}}|$GAME|g" -e "s|{{PAGE}}|$PAGE|g" -e "s|{{PACKAGE}}|$PACKAGE|g" "$TPL")
 if [ "$WRITE" = "--write" ]; then
+  [ "${MIGRATED:-no}" = "yes" ] || { echo "игра $GAME ещё не сведена с шаблоном (MIGRATED=no): рендер в репозиторий запрещён, см. ci/MIGRATION.md" >&2; exit 2; }
   printf '%s\n' "$OUT" > "$ROOT/.github/workflows/release.yml"
   echo "записано: $ROOT/.github/workflows/release.yml"
 else
