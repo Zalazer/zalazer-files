@@ -108,3 +108,27 @@ fichess 372, chronomonsters 431, zasalom 527). Эти различия надо 
 
 Переключатели: `BUILD_KIND` (gradle|apktool), `TOOLCHAIN` (sdk|tc), `SIGN_MODE` (ci|hosting),
 `DESKTOP`, `EMULATOR`, `SHELF`, `SHELF_ZIPS`, `PUBLISH`, `PAGE_PARTS`, `MIGRATED`.
+
+## Ветка ci-unified
+
+В каждом из шести репозиториев создана ветка `ci-unified` с `release.yml`, собранным из шаблона
+(`ci/games/<игра>.env`). В main не мержим до 1 января.
+
+Что меняется по каждой игре — `ci/DIFFS.md`.
+
+Порядок 1 января:
+
+1. Убедиться, что `ci/` в zalazer-files на main актуален.
+2. Для каждой игры: посмотреть diff ветки `ci-unified` с main, свериться с `ci/DIFFS.md`, смержить в main.
+3. Прогнать `release` по одной игре (`workflow_dispatch`, первый прогон с `publish=no`).
+4. Записать результат в таблицу ниже.
+5. Если прогон упал — чинить в тот же день: сборки уже собраны и подписаны, висящих выпусков нет.
+
+| Игра | Прогон 1 января | Результат | Что чинили |
+|---|---|---|---|
+| zachess | | | |
+| zacheckers | | | |
+| zaglobe | | | |
+| fichess | | | |
+| chronomonsters | | | |
+| zasalom | | | |

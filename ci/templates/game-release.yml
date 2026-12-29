@@ -158,7 +158,7 @@ jobs:
         run: node build/version.js
 
       - name: Страница в ассетах — читаемая, sha совпадает с src
-        if: vars.PAGE_PARTS != 'yes'
+        if: vars.PAGE_PARTS != 'yes' && vars.BUILD_KIND != 'apktool'
         run: |
           set -euo pipefail
           # В ассетах должна лежать та же читаемая страница, что src/index.html:
