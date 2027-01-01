@@ -132,3 +132,23 @@ fichess 372, chronomonsters 431, zasalom 527). Эти различия надо 
 | fichess | | | |
 | chronomonsters | | | |
 | zasalom | | | |
+
+## Прогоны 1 января 2027: проверка единого шаблона
+
+Публикация выключена (`SHELF=no`, вход `publish=no`), подпись — через хостинг (`SIGN_MODE=hosting`, `SIGN_FETCH=no`).
+
+| игра | merge в main | прогон | результат |
+|---|---|---|---|
+| zachess | 6e4764bd | [#34](https://github.com/Zalazer/zachess/actions/runs/53121470286) | успех, 24 м 35 с (gate 7 с, preflight 9 с, build 7 м 56 с, verify 1 м 31 с, emulator-linux 16 м 8 с); гонялся на коммите 539859c, до правок охранов, поэтому sign/shelf/publish в нём пропущены |
+| zacheckers | acaf49a7 | [#29](https://github.com/Zalazer/zacheckers/actions/runs/53123351005) | успех, 22 м 48 с (gate 4 с, preflight 9 с, build 5 м 44 с, verify 1 м 7 с, emulator-linux 16 м 38 с); гонялся на коммите 1622bf5, когда подпись ещё шла в CI |
+| zaglobe | ветка e6d32813 | — | не смержено |
+| fichess | ветка fc7f45dd | — | не смержено |
+| chronomonsters | ветка 56be02e1 | — | не смержено |
+| zasalom | ветка 8889d0e4 | — | не смержено |
+
+### Что нашлось на первом прогоне
+
+- В job `sign` шаг «Подписанный APK на полку» не был закрыт охраном и при `SHELF=no` выложил подписанный APK в публичный релиз `zacheckers-latest`, удалив прежний файл. Ассет возвращён к релизной сборке (`sha256 529879d3…`), шаг закрыт `IF_SHELF`.
+- Шаг «Десктопные zip в релиз desktop-latest» писал в публичный релиз без охрана. Теперь идёт только при `publish=yes` или включённой полке.
+- Шаг «Подписанный APK с хостинга» опирался на переменные репозитория (`vars.SIGNED_APK_SHA256`, `vars.SIGNED_APK_FILE`, `vars.SSH_TARGET`), которые конвейеру недоступны; вынесен под `SIGN_FETCH` (сейчас `no`), транспорт подписи подключим отдельно.
+- Подпись в CI требует ключа Zalazer v2 в секретах GitHub, что нарушает правило владельца. Все шесть переведены на `SIGN_MODE=hosting`.
