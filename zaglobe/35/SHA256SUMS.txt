@@ -1,0 +1,4 @@
+0cf2d7f10bc5529353a438eb1cdd021d6937aee7e3177898c9a7ab03b5bdee79  ZaGlobe1-SHARED-INTERNAL-aligned-unsigned.apk
+6494e321a429de942f00f537e87ed301a912e4c151d07867bb65d74b0dddbc22  zaglobe-35-linux.zip
+0ec024677067fa3149e9cdc5ba325c8212f759522951c4daa468277097db0d0d  zaglobe-35-web.zip
+5ca919b4600e9ff78ef339efb5922ba677bae1278ffd9b1d17160a82589e6095  zaglobe-35-windows.zip
