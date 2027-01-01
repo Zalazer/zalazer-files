@@ -428,14 +428,14 @@ jobs:
           cp "$PAGE" /tmp/page.html
           echo "PAGE_SHA=$GOT" >> "$GITHUB_ENV"
 
-      - name: "Состав ассетов в APK — сверка с android/assets"
+      - name: "Состав ассетов в APK — сверка с {{ASSETS_REF}}"
         if: {{IF_GRADLE}}
         run: |
           set -euo pipefail
           APK=$(ls dist/*.apk | grep -v -- '-signed.apk$' | head -1)
           unzip -l "$APK" | awk '$4 ~ /^assets\// {n=$4; sub(/^assets\//,"",n); if (n != "") print n, $1}' | sort > /tmp/apk-assets.txt
-          ( cd android/assets && find . -type f -printf '%P %s\n' | sort ) > /tmp/ref-assets.txt
-          echo "файлов в APK: $(wc -l < /tmp/apk-assets.txt), в android/assets: $(wc -l < /tmp/ref-assets.txt)"
+          ( cd {{ASSETS_REF}} && find . -type f -printf '%P %s\n' | sort ) > /tmp/ref-assets.txt
+          echo "файлов в APK: $(wc -l < /tmp/apk-assets.txt), в {{ASSETS_REF}}: $(wc -l < /tmp/ref-assets.txt)"
           cut -d' ' -f1 /tmp/apk-assets.txt > /tmp/apk-names.txt
           cut -d' ' -f1 /tmp/ref-assets.txt > /tmp/ref-names.txt
           if ! diff -u /tmp/ref-names.txt /tmp/apk-names.txt; then
