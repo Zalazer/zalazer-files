@@ -144,7 +144,7 @@ fichess 372, chronomonsters 431, zasalom 527). Эти различия надо 
 | zaglobe | c5c6d62a | [#2](https://github.com/Zalazer/zaglobe/actions/runs/53128982097) | идёт; #1 упал на `ls android-source/build-unsigned-*.sh` (у игры скрипт без суффикса) — glob исправлен |
 | fichess | 3660bac3 | [#3](https://github.com/Zalazer/fichess/actions/runs/53130065195) | подпись через хостинг; #1 упал на sign (`Failed to load signer 'signer #1'` — ключа в секретах нет), #2 на `ls dist/fichess-unsigned-*.apk` |
 | chronomonsters | da795289 | [#2](https://github.com/Zalazer/chronomonsters/actions/runs/53129274756) | идёт; #1 упал на verify: `нет переключателя языков (setLang/setLanguage/#languageButtons)` — проверка искала имена, стёртые обфускацией; теперь ищет переключатель по поведению |
-| zasalom | 6891fc78 | [#2](https://github.com/Zalazer/zasalom/actions/runs/53129381540) | упал: `src/index.html не совпадает с эталоном src/PAGE.sha256` (файл ad4e7e7e, эталон 00c893bb) — ждёт решения владельца |
+| zasalom | 02dfd1a | [#3](https://github.com/Zalazer/zasalom/actions/runs/53130223220) | идёт; #1 упал на `нет каталога ассетов … mergeCustomerAssets` (стоял BUILD_KIND=apktool — шаг обфускации шёл до gradle), #2 на `src/index.html не совпадает с эталоном src/PAGE.sha256`: эталон 00c893bb указывал на `src/page/index.readable.html` (642 КБ, модульная версия прошлых выпусков), а проверка сверяет с ним `src/index.html` (27 МБ). Сверено с выпуском: страница в APK code46 собрана из `android-source/app/src/main/assets/smooth-game.html` и отличается от `src/index.html` только форматированием скриптов (27 948 688 против 27 907 133 байт). Эталон обновлён на ad4e7e7e (коммит 02dfd1a) |
 
 ### Что нашлось на первом прогоне
 
