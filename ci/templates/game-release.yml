@@ -353,7 +353,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          APK=$(ls dist/{{GAME}}-unsigned-*.apk | head -1)
+          APK=$(ls dist/*-unsigned.apk | head -1)
           echo "выкладываю $(basename "$APK")"
           TMP=$(mktemp -d)
           cd "$TMP"
