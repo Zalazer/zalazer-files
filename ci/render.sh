@@ -34,7 +34,7 @@ OUT=$(sed -e "s|{{GAME}}|$GAME|g" -e "s|{{PAGE}}|$PAGE|g" -e "s|{{PACKAGE}}|$PAC
  -e "s|{{IF_EMULATOR}}|$IF_EMULATOR|g" -e "s|{{IF_SHELF}}|$IF_SHELF|g" -e "s|{{IF_PUBLISH}}|$IF_PUBLISH|g" \
  -e "s|{{IF_PAGE_PARTS}}|$IF_PAGE_PARTS|g" -e "s|{{IF_PAGE_SINGLE}}|$IF_PAGE_SINGLE|g" \
  -e "s|{{IF_APKTOOL}}|$IF_APKTOOL|g" -e "s|{{IF_GRADLE}}|$IF_GRADLE|g" \
- -e "s|{{IF_TOOLCHAIN_TC}}|$IF_TOOLCHAIN_TC|g" -e "s|{{IF_SHELF_ZIPS}}|$IF_SHELF_ZIPS|g" "$TPL")
+ -e "s|{{MIN_VERSION_CODE}}|${MIN_VERSION_CODE:-}|g" -e "s|{{IF_TOOLCHAIN_TC}}|$IF_TOOLCHAIN_TC|g" -e "s|{{IF_SHELF_ZIPS}}|$IF_SHELF_ZIPS|g" "$TPL")
 if [ "$WRITE" = "--write" ]; then
   [ "${MIGRATED:-no}" = "yes" ] || { echo "игра $GAME ещё не сведена с шаблоном (MIGRATED=no): рендер в репозиторий запрещён, см. ci/MIGRATION.md" >&2; exit 2; }
   printf '%s\n' "$OUT" > "$ROOT/.github/workflows/release.yml"

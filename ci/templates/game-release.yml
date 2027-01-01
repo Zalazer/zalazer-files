@@ -16,6 +16,9 @@ on:
       publish:
         description: 'Отдать пакеты в itch и публичный репозиторий файлов (yes)'
         default: 'no'
+      emulator_macos:
+        description: 'Проверка на macOS-эмуляторе (yes) — тратит macOS-минуты, по умолчанию выключена'
+        default: 'no'
 
 permissions:
   contents: write
@@ -390,6 +393,15 @@ jobs:
           set -euo pipefail
           git fetch --depth=1 origin ci-pkg
           git checkout FETCH_HEAD -- dist build-info.txt
+
+      - name: Версия пакета не ниже живой
+        if: ${{ '{{MIN_VERSION_CODE}}' != '' }}
+        run: |
+          set -euo pipefail
+          GOT=$(grep '^versionCode=' build-info.txt | cut -d= -f2 | tr -d '[:space:]')
+          MIN='{{MIN_VERSION_CODE}}'
+          echo "собрано versionCode=$GOT, живой минимум=$MIN"
+          [ "$GOT" -ge "$MIN" ] || { echo "::error::собранный пакет versionCode $GOT ниже живого $MIN — такой пакет нельзя выпускать"; exit 1; }
 
       - name: Подписанный APK с хостинга
         if: {{IF_SIGN_FETCH}}
