@@ -19,7 +19,7 @@ ASSETS_REF=${ASSETS_REF:-android/assets}
 ASSET_SIZE_SKIP=${ASSET_SIZE_SKIP:-"js|html"}
 ASSET_SIZE_PINS=${ASSET_SIZE_PINS:-}
 PAGE_FILE_GLOB=${PAGE_FILE_GLOB:-*.html}
-DEX_FORBID=${DEX_FORBID:-com/zalazer/zaglobe/test}
+DEX_FORBID=${DEX_FORBID-com/zalazer/zaglobe/test}
 [ "$EMULATOR" != "no" ] && IF_EMULATOR=true || IF_EMULATOR=false
 [ "$SHELF" = "yes" ] && IF_SHELF=true || IF_SHELF=false
 [ "$PUBLISH" = "yes" ] && IF_PUBLISH=true || IF_PUBLISH=false
