@@ -233,7 +233,7 @@ jobs:
         if: {{IF_APKTOOL}}
         run: |
           set -euo pipefail
-          PAGE=$(ls android-source/build/split-release/protected-assets/*.html | grep -v '\.original\.html' | head -1)
+          PAGE=$(ls android-source/build/split-release/protected-assets/{{PAGE_FILE_GLOB}} | grep -v '\.original\.html' | head -1)
           echo "страница из читаемого исходника: $PAGE"
           cp "$PAGE" android/assets/smooth-game.html
           bash build/fetch-libs.sh
@@ -251,7 +251,7 @@ jobs:
       - name: Пакеты web/desktop из обфусцированной страницы
         run: |
           set -euo pipefail
-          PAGE=$(ls android-source/build/split-release/protected-assets/*.html | grep -v '\.original\.html' | head -1)
+          PAGE=$(ls android-source/build/split-release/protected-assets/{{PAGE_FILE_GLOB}} | grep -v '\.original\.html' | head -1)
           echo "страница для пакетов: $PAGE"
           OBFUSCATE=off bash build/package.sh --html "$PAGE"
 
@@ -288,7 +288,7 @@ jobs:
         run: |
           set -euo pipefail
           APK=$(ls android-source/build/split-release/*-aligned-unsigned.apk | head -1)
-          PAGE=$(ls android-source/build/split-release/protected-assets/*.html | grep -v '\.original\.html' | head -1)
+          PAGE=$(ls android-source/build/split-release/protected-assets/{{PAGE_FILE_GLOB}} | grep -v '\.original\.html' | head -1)
           VER=$(tr -d '[:space:]' < VERSION)
           CODE=$(grep -o "versionCode [0-9]*" android-source/app/build.gradle | head -1 | awk '{print $2}')
           PAGE_SHA=$(sha256sum "$PAGE" | cut -d' ' -f1)
