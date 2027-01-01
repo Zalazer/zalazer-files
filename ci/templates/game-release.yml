@@ -518,6 +518,7 @@ jobs:
           node /tmp/smoke.js
 
       - name: Переключение 11 языков — ошибки консоли недопустимы
+        if: {{IF_LANG_SWITCH}}
         run: |
           set -euo pipefail
           cd /tmp
