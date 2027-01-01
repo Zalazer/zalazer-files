@@ -11,7 +11,23 @@ TPL="$ROOT/ci/templates/game-release.yml"
 [ -f "$ENVF" ] || { echo "нет $ENVF" >&2; exit 1; }
 [ -f "$TPL" ] || { echo "нет $TPL" >&2; exit 1; }
 . "$ENVF"
-OUT=$(sed -e "s|{{GAME}}|$GAME|g" -e "s|{{PAGE}}|$PAGE|g" -e "s|{{PACKAGE}}|$PACKAGE|g" "$TPL")
+[ "$SIGN_MODE" = "ci" ] && IF_SIGN_CI=true || IF_SIGN_CI=false
+[ "$SIGN_MODE" = "hosting" ] && IF_SIGN_HOSTING=true || IF_SIGN_HOSTING=false
+[ "$EMULATOR" != "no" ] && IF_EMULATOR=true || IF_EMULATOR=false
+[ "$SHELF" = "yes" ] && IF_SHELF=true || IF_SHELF=false
+[ "$PUBLISH" = "yes" ] && IF_PUBLISH=true || IF_PUBLISH=false
+[ "$PAGE_PARTS" = "yes" ] && IF_PAGE_PARTS=true || IF_PAGE_PARTS=false
+[ "$PAGE_PARTS" = "yes" ] && IF_PAGE_SINGLE=false || IF_PAGE_SINGLE=true
+[ "$BUILD_KIND" = "apktool" ] && IF_APKTOOL=true || IF_APKTOOL=false
+[ "$BUILD_KIND" = "apktool" ] && IF_GRADLE=false || IF_GRADLE=true
+[ "$TOOLCHAIN" = "tc" ] && IF_TOOLCHAIN_TC=true || IF_TOOLCHAIN_TC=false
+[ "$SHELF_ZIPS" = "yes" ] && IF_SHELF_ZIPS=true || IF_SHELF_ZIPS=false
+OUT=$(sed -e "s|{{GAME}}|$GAME|g" -e "s|{{PAGE}}|$PAGE|g" -e "s|{{PACKAGE}}|$PACKAGE|g" \
+ -e "s|{{IF_SIGN_CI}}|$IF_SIGN_CI|g" -e "s|{{IF_SIGN_HOSTING}}|$IF_SIGN_HOSTING|g" \
+ -e "s|{{IF_EMULATOR}}|$IF_EMULATOR|g" -e "s|{{IF_SHELF}}|$IF_SHELF|g" -e "s|{{IF_PUBLISH}}|$IF_PUBLISH|g" \
+ -e "s|{{IF_PAGE_PARTS}}|$IF_PAGE_PARTS|g" -e "s|{{IF_PAGE_SINGLE}}|$IF_PAGE_SINGLE|g" \
+ -e "s|{{IF_APKTOOL}}|$IF_APKTOOL|g" -e "s|{{IF_GRADLE}}|$IF_GRADLE|g" \
+ -e "s|{{IF_TOOLCHAIN_TC}}|$IF_TOOLCHAIN_TC|g" -e "s|{{IF_SHELF_ZIPS}}|$IF_SHELF_ZIPS|g" "$TPL")
 if [ "$WRITE" = "--write" ]; then
   [ "${MIGRATED:-no}" = "yes" ] || { echo "игра $GAME ещё не сведена с шаблоном (MIGRATED=no): рендер в репозиторий запрещён, см. ci/MIGRATION.md" >&2; exit 2; }
   printf '%s\n' "$OUT" > "$ROOT/.github/workflows/release.yml"
