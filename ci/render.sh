@@ -19,6 +19,7 @@ ASSETS_REF=${ASSETS_REF:-android/assets}
 ASSET_SIZE_SKIP=${ASSET_SIZE_SKIP:-"js|html"}
 ASSET_SIZE_PINS=${ASSET_SIZE_PINS:-}
 PAGE_FILE_GLOB=${PAGE_FILE_GLOB:-*.html}
+DEX_FORBID=${DEX_FORBID:-com/zalazer/zaglobe/test}
 [ "$EMULATOR" != "no" ] && IF_EMULATOR=true || IF_EMULATOR=false
 [ "$SHELF" = "yes" ] && IF_SHELF=true || IF_SHELF=false
 [ "$PUBLISH" = "yes" ] && IF_PUBLISH=true || IF_PUBLISH=false
@@ -29,7 +30,7 @@ PAGE_FILE_GLOB=${PAGE_FILE_GLOB:-*.html}
 [ "$TOOLCHAIN" = "tc" ] && IF_TOOLCHAIN_TC=true || IF_TOOLCHAIN_TC=false
 [ "$SHELF_ZIPS" = "yes" ] && IF_SHELF_ZIPS=true || IF_SHELF_ZIPS=false
 OUT=$(sed -e "s|{{GAME}}|$GAME|g" -e "s|{{PAGE}}|$PAGE|g" -e "s|{{PACKAGE}}|$PACKAGE|g" \
- -e "s|{{IF_SIGN_CI}}|$IF_SIGN_CI|g" -e "s|{{IF_SIGN_HOSTING}}|$IF_SIGN_HOSTING|g" -e "s|{{IF_SIGN_FETCH}}|$IF_SIGN_FETCH|g" -e "s|{{IF_LANG_SWITCH}}|$IF_LANG_SWITCH|g" -e "s|{{ASSETS_REF}}|$ASSETS_REF|g" -e "s#{{ASSET_SIZE_SKIP}}#$ASSET_SIZE_SKIP#g" -e "s#{{ASSET_SIZE_PINS}}#$ASSET_SIZE_PINS#g" -e "s#{{PAGE_FILE_GLOB}}#$PAGE_FILE_GLOB#g" \
+ -e "s|{{IF_SIGN_CI}}|$IF_SIGN_CI|g" -e "s|{{IF_SIGN_HOSTING}}|$IF_SIGN_HOSTING|g" -e "s|{{IF_SIGN_FETCH}}|$IF_SIGN_FETCH|g" -e "s|{{IF_LANG_SWITCH}}|$IF_LANG_SWITCH|g" -e "s|{{ASSETS_REF}}|$ASSETS_REF|g" -e "s#{{ASSET_SIZE_SKIP}}#$ASSET_SIZE_SKIP#g" -e "s#{{ASSET_SIZE_PINS}}#$ASSET_SIZE_PINS#g" -e "s#{{PAGE_FILE_GLOB}}#$PAGE_FILE_GLOB#g" -e "s#{{DEX_FORBID}}#$DEX_FORBID#g" \
  -e "s|{{IF_EMULATOR}}|$IF_EMULATOR|g" -e "s|{{IF_SHELF}}|$IF_SHELF|g" -e "s|{{IF_PUBLISH}}|$IF_PUBLISH|g" \
  -e "s|{{IF_PAGE_PARTS}}|$IF_PAGE_PARTS|g" -e "s|{{IF_PAGE_SINGLE}}|$IF_PAGE_SINGLE|g" \
  -e "s|{{IF_APKTOOL}}|$IF_APKTOOL|g" -e "s|{{IF_GRADLE}}|$IF_GRADLE|g" \
