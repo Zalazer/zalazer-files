@@ -207,7 +207,7 @@ jobs:
         run: |
           set -euo pipefail
           : > /tmp/tc-env.sh
-          SCRIPT=$(ls android-source/build-unsigned-*.sh | head -1)
+          SCRIPT=$(ls android-source/build-unsigned*.sh | head -1)
           echo "сборочный скрипт: $SCRIPT"
           bash "$SCRIPT"
 
