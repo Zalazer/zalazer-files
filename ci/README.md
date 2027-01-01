@@ -141,10 +141,10 @@ fichess 372, chronomonsters 431, zasalom 527). Эти различия надо 
 |---|---|---|---|
 | zachess | 6e4764bd | [#34](https://github.com/Zalazer/zachess/actions/runs/53121470286) | успех, 24 м 35 с (gate 7 с, preflight 9 с, build 7 м 56 с, verify 1 м 31 с, emulator-linux 16 м 8 с); гонялся на коммите 539859c, до правок охранов, поэтому sign/shelf/publish в нём пропущены |
 | zacheckers | acaf49a7 | [#29](https://github.com/Zalazer/zacheckers/actions/runs/53123351005) | успех, 22 м 48 с (gate 4 с, preflight 9 с, build 5 м 44 с, verify 1 м 7 с, emulator-linux 16 м 38 с); гонялся на коммите 1622bf5, когда подпись ещё шла в CI |
-| zaglobe | 4cb94c39 | [#1](https://github.com/Zalazer/zaglobe/actions/runs/53126961888) | идёт |
-| fichess | bfd9d0aa | [#1](https://github.com/Zalazer/fichess/actions/runs/53127009183) | идёт |
-| chronomonsters | f88844b3 | [#1](https://github.com/Zalazer/chronomonsters/actions/runs/53127050075) | идёт |
-| zasalom | cdccbf32 | [#1](https://github.com/Zalazer/zasalom/actions/runs/53127087872) | идёт |
+| zaglobe | c5c6d62a | [#2](https://github.com/Zalazer/zaglobe/actions/runs/53128982097) | идёт; #1 упал на `ls android-source/build-unsigned-*.sh` (у игры скрипт без суффикса) — glob исправлен |
+| fichess | 3660bac3 | [#3](https://github.com/Zalazer/fichess/actions/runs/53130065195) | подпись через хостинг; #1 упал на sign (`Failed to load signer 'signer #1'` — ключа в секретах нет), #2 на `ls dist/fichess-unsigned-*.apk` |
+| chronomonsters | da795289 | [#2](https://github.com/Zalazer/chronomonsters/actions/runs/53129274756) | идёт; #1 упал на verify: `нет переключателя языков (setLang/setLanguage/#languageButtons)` — проверка искала имена, стёртые обфускацией; теперь ищет переключатель по поведению |
+| zasalom | 6891fc78 | [#2](https://github.com/Zalazer/zasalom/actions/runs/53129381540) | упал: `src/index.html не совпадает с эталоном src/PAGE.sha256` (файл ad4e7e7e, эталон 00c893bb) — ждёт решения владельца |
 
 ### Что нашлось на первом прогоне
 
