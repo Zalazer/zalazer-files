@@ -268,7 +268,7 @@ jobs:
           done
 
       - name: Десктопные zip в релиз desktop-latest
-        if: {{IF_PUBLISH}} || {{IF_SHELF}}
+        if: {{IF_SHELF}} || ({{IF_PUBLISH}} && (github.event.inputs.publish == 'yes' || startsWith(github.ref, 'refs/tags/v')))
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -392,7 +392,7 @@ jobs:
           git checkout FETCH_HEAD -- dist build-info.txt
 
       - name: Подписанный APK с хостинга
-        if: {{IF_SIGN_HOSTING}}
+        if: {{IF_SIGN_FETCH}}
         env:
           SIGNED_SHA: ${{ vars.SIGNED_APK_SHA256 }}
           SIGNED_FILE: ${{ vars.SIGNED_APK_FILE }}
