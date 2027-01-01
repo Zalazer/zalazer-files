@@ -444,7 +444,7 @@ jobs:
           fi
           # размеры сверяем только у файлов, которые не обфусцируются:
           # страница и .js в APK проходят через protect-assets.js и потому больше исходных
-          paste -d' ' /tmp/ref-assets.txt /tmp/apk-assets.txt | awk '$1 != $3 {print "::error::разъехались имена"; exit 1} $1 ~ /\.(js|html)$/ {next} $2 != $4 {printf "::error::размер %s: эталон %s, в APK %s\n", $1, $2, $4; bad=1} END {if (bad) exit 1}'
+          paste -d' ' /tmp/ref-assets.txt /tmp/apk-assets.txt | awk '$1 != $3 {print "::error::разъехались имена"; exit 1} $1 ~ /\.({{ASSET_SIZE_SKIP}})$/ {next} $2 != $4 {printf "::error::размер %s: эталон %s, в APK %s\n", $1, $2, $4; bad=1} END {if (bad) exit 1}'
           echo "состав ассетов совпадает"
 
       - name: Прогон страницы из APK в headless Chrome
