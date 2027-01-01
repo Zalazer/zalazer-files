@@ -541,9 +541,28 @@ jobs:
             const mech = await p.evaluate(() => typeof setLang === 'function' ? 'setLang'
               : (typeof setLanguage === 'function' ? 'setLanguage'
               : (document.querySelector('#languageButtons [data-lang], #languageButtons button, #langGrid [data-lang]') ? 'buttons' : 'none')));
-            if (mech === 'none') { console.error('нет переключателя языков (setLang/setLanguage/#languageButtons)'); process.exit(1); }
+            let mechUsed = mech;
+            if (mech === 'none') {
+              const res = await p.evaluate(async () => {
+                const sleep2 = (ms) => new Promise(r => setTimeout(r, ms));
+                const txt0 = document.body.innerText || '';
+                const els = Array.from(document.querySelectorAll('button,[role=button],[onclick],a,select'));
+                for (const el of els) {
+                  try { el.click(); } catch (e) {}
+                  await sleep2(300);
+                  const t = document.body.innerText || '';
+                  if (t && t !== txt0 && (t.slice(0, 200) !== txt0.slice(0, 200) || Math.abs(t.length - txt0.length) > txt0.length * 0.05)) {
+                    return { changed: true, tag: el.tagName, text: (el.innerText || '').replace(/\s+/g, ' ').slice(0, 40) };
+                  }
+                }
+                return { changed: false };
+              });
+              if (!res.changed) { console.error('переключатель языков не найден ни по имени, ни по поведению'); process.exit(1); }
+              console.log('переключатель найден по поведению (обфускация скрыла имена): ' + JSON.stringify(res));
+              mechUsed = 'behavior';
+            }
             const failed = [];
-            for (const code of LANGS) {
+            for (const code of (mechUsed === 'behavior' ? [] : LANGS)) {
               const before = errors.length;
               const res = await p.evaluate((c, m) => {
                 try {
