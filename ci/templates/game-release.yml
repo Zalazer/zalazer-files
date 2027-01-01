@@ -418,7 +418,7 @@ jobs:
           echo "APK: $APK"
           mkdir -p /tmp/apkpage && cd /tmp/apkpage
           unzip -o "$GITHUB_WORKSPACE/$APK" 'assets/*.html' > /dev/null
-          PAGE=$(ls assets/*.html | grep -v '\.original\.html' | head -1)
+          PAGE=$(ls assets/{{PAGE_FILE_GLOB}} | grep -v '\.original\.html' | head -1)
           GOT=$(sha256sum "$PAGE" | cut -d' ' -f1)
           WANT=$(grep '^page_sha256=' "$GITHUB_WORKSPACE/build-info.txt" | cut -d= -f2)
           echo "страница в APK: $PAGE"
