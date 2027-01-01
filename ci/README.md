@@ -146,6 +146,11 @@ fichess 372, chronomonsters 431, zasalom 527). Эти различия надо 
 | chronomonsters | da795289 | [#2](https://github.com/Zalazer/chronomonsters/actions/runs/53129274756) | идёт; #1 упал на verify: `нет переключателя языков (setLang/setLanguage/#languageButtons)` — проверка искала имена, стёртые обфускацией; теперь ищет переключатель по поведению |
 | zasalom | 02dfd1a | [#3](https://github.com/Zalazer/zasalom/actions/runs/53130223220) | идёт; #1 упал на `нет каталога ассетов … mergeCustomerAssets` (стоял BUILD_KIND=apktool — шаг обфускации шёл до gradle), #2 на `src/index.html не совпадает с эталоном src/PAGE.sha256`: эталон 00c893bb указывал на `src/page/index.readable.html` (642 КБ, модульная версия прошлых выпусков), а проверка сверяет с ним `src/index.html` (27 МБ). Сверено с выпуском: страница в APK code46 собрана из `android-source/app/src/main/assets/smooth-game.html` и отличается от `src/index.html` только форматированием скриптов (27 948 688 против 27 907 133 байт). Эталон обновлён на ad4e7e7e (коммит 02dfd1a) |
 
+### Что теперь значит эталон zasalom
+
+`src/PAGE.sha256` (ad4e7e7e) — контрольная точка от 1 января 2027, а не байт-в-байт страница из выпуска code46. Страница в выпуске (`assets/smooth-game.html`, sha256 63f45e4…) собрана из `android-source/app/src/main/assets/smooth-game.html` (1b57460…) и отличается от `src/index.html` форматированием скриптов. Поэтому проверка ловит случайное изменение страницы начиная с сегодняшнего дня, но не доказывает соответствие выпуску. Доказательство соответствия выпуску — отдельная сверка сборки с выпуском, это отдельная задача.
+
+
 ### Что нашлось на первом прогоне
 
 - В job `sign` шаг «Подписанный APK на полку» не был закрыт охраном и при `SHELF=no` выложил подписанный APK в публичный релиз `zacheckers-latest`, удалив прежний файл. Ассет возвращён к релизной сборке (`sha256 529879d3…`), шаг закрыт `IF_SHELF`.
