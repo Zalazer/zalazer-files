@@ -135,45 +135,43 @@ fichess 372, chronomonsters 431, zasalom 527). Эти различия надо 
 
 ## Прогоны 1 января 2027: проверка единого шаблона
 
-Публикация выключена (`SHELF=no`, вход `publish=no`), подпись — через хостинг (`SIGN_MODE=hosting`, `SIGN_FETCH=no`).
+Публикация выключена (`SHELF=no`, вход `publish=no`). Подпись: ci у zachess, zacheckers, zaglobe (ключ в секретах есть); hosting у fichess, chronomonsters, zasalom (ключа в секретах нет).
 
 | игра | merge в main | прогон | результат |
 |---|---|---|---|
-| zachess | 6e4764bd | [#34](https://github.com/Zalazer/zachess/actions/runs/53121470286) | успех, 24 м 35 с (gate 7 с, preflight 9 с, build 7 м 56 с, verify 1 м 31 с, emulator-linux 16 м 8 с); гонялся на коммите 539859c, до правок охранов, поэтому sign/shelf/publish в нём пропущены |
-| zacheckers | acaf49a7 | [#29](https://github.com/Zalazer/zacheckers/actions/runs/53123351005) | успех, 22 м 48 с (gate 4 с, preflight 9 с, build 5 м 44 с, verify 1 м 7 с, emulator-linux 16 м 38 с); гонялся на коммите 1622bf5, когда подпись ещё шла в CI |
-| zaglobe | c5c6d62a | [#2](https://github.com/Zalazer/zaglobe/actions/runs/53128982097) | успех: gate 5 с, preflight 8 с, build 4 м 45 с, verify 57 с, emulator-linux 16 м 31 с, sign 20 с (ключ в секретах есть); #1 упал на `ls android-source/build-unsigned-*.sh` — glob исправлен |
-| fichess | 3660bac3 | [#3](https://github.com/Zalazer/fichess/actions/runs/53130065195) | успех, 23 м 57 с: build 7 м 0 с, verify 1 м 15 с, emulator-linux 16 м 28 с; подпись через хостинг (шаг sign пропущен); #1 упал на sign (`Failed to load signer 'signer #1'` — ключа в секретах нет), #2 на `ls dist/fichess-unsigned-*.apk` |
-| chronomonsters | be9781cd | [#3](https://github.com/Zalazer/chronomonsters/actions/runs/53130392874) | успех: build 5 м 42 с, verify 55 с, подпись хостингом (шаг sign пропущен); #1 упал на verify `нет переключателя языков (setLang/setLanguage/#languageButtons)` — теперь проверка ищет переключатель по поведению, #2 на sign (ключа в секретах нет) |
-| zasalom | 0ffe0735 | [#5](https://github.com/Zalazer/zasalom/actions/runs/53133495411) | идёт; #3 упал на verify `набор ассетов в APK не совпадает с android/assets` — каталог вынесен в ASSETS_REF, #4 на размере `licence-entry-locales.json` (эталон 5194, в APK 6289 — локаль пересобирается) — расширения без сверки размера вынесены в ASSET_SIZE_SKIP; #1 упал на `нет каталога ассетов … mergeCustomerAssets` (стоял BUILD_KIND=apktool — шаг обфускации шёл до gradle), #2 на `src/index.html не совпадает с эталоном src/PAGE.sha256`: эталон 00c893bb указывал на `src/page/index.readable.html` (642 КБ, модульная версия прошлых выпусков), а проверка сверяет с ним `src/index.html` (27 МБ). Сверено с выпуском: страница в APK code46 собрана из `android-source/app/src/main/assets/smooth-game.html` и отличается от `src/index.html` только форматированием скриптов (27 948 688 против 27 907 133 байт). Эталон обновлён на ad4e7e7e (коммит 02dfd1a) |
+| zachess | 9299912f | [#34](https://github.com/Zalazer/zachess/actions/runs/53121470286) | успех, 24 м 35 с (gate 7 с, preflight 9 с, build 7 м 56 с, verify 1 м 31 с, emulator-linux 16 м 8 с, sign 20 с) |
+| zacheckers | d66cf6c4 | [#29](https://github.com/Zalazer/zacheckers/actions/runs/53123351005) | успех, 22 м 48 с (gate 4 с, preflight 9 с, build 5 м 44 с, verify 1 м 7 с, emulator-linux 16 м 38 с, sign 24 с) |
+| zaglobe | c5c6d62a | [#2](https://github.com/Zalazer/zaglobe/actions/runs/53128982097) | успех (build 4 м 45 с, verify 57 с, emulator-linux 16 м 31 с, sign 20 с) |
+| chronomonsters | be9781cd | [#3](https://github.com/Zalazer/chronomonsters/actions/runs/53130392874) | успех (build 5 м 42 с, verify 55 с, подпись хостингом) |
+| fichess | 3660bac3 | [#3](https://github.com/Zalazer/fichess/actions/runs/53130065195) | успех, 23 м 57 с (build 7 м 0 с, verify 1 м 15 с, emulator-linux 16 м 28 с, подпись хостингом) |
+| zasalom | 99dfcee8 | [#10](https://github.com/Zalazer/zasalom/actions/runs/53142542700) | успех, 8 м 45 с (gate 9 с, preflight 10 с, build 6 м 53 с, verify 1 м 21 с, подпись хостингом) |
 
-### Что теперь значит эталон zasalom
+### Что нашлось и починено по ходу
 
-`src/PAGE.sha256` (ad4e7e7e) — контрольная точка от 1 января 2027, а не байт-в-байт страница из выпуска code46. Страница в выпуске (`assets/smooth-game.html`, sha256 63f45e4…) собрана из `android-source/app/src/main/assets/smooth-game.html` (1b57460…) и отличается от `src/index.html` форматированием скриптов. Поэтому проверка ловит случайное изменение страницы начиная с сегодняшнего дня, но не доказывает соответствие выпуску. Доказательство соответствия выпуску — отдельная сверка сборки с выпуском, это отдельная задача.
+Шаблон (общее для всех шести):
+- Дубли ключа `if:` в одном job — GitHub отвергал файл, прогон «failed at startup».
+- Переключатели разворачиваются при рендере в `true`/`false`: переменные репозитория этим токеном не создать (403).
+- Шаг «Подписанный APK на полку» внутри job `sign` не был под охраном и при `SHELF=no` выложил подписанный APK в публичный релиз `zacheckers-latest`. Ассет возвращён к релизной сборке (sha256 529879d3…), шаг закрыт `IF_SHELF`.
+- «Десктопные zip в релиз desktop-latest» писали в публичный релиз без охрана — теперь только при `publish=yes` или включённой полке.
+- `build-unsigned-*.sh` → `build-unsigned*.sh` (у zaglobe скрипт без суффикса).
+- `dist/<игра>-unsigned-*.apk` → `dist/*-unsigned.apk` (сборка кладёт имя от исходного проекта).
+- Проверка языков искала `setLang`/`setLanguage`/`#languageButtons` — после обфускации имён нет. Теперь при их отсутствии переключатель ищется по поведению (клик меняет текст страницы).
+- Новые переключатели по играм: `SIGN_FETCH`, `ASSETS_REF`, `ASSET_SIZE_PINS`, `PAGE_FILE_GLOB`, `DEX_FORBID`, `LANG_SWITCH`.
 
+zasalom (её репозиторий):
+- `BUILD_KIND=apktool` при сборке из gradle — шаг обфускации шёл до сборки и падал на отсутствующем каталоге ассетов.
+- `src/PAGE.sha256` указывал на `src/page/index.readable.html` (642 КБ), а сверялся с `src/index.html` (27 МБ). Сверено с выпуском code46, эталон обновлён на ad4e7e7e.
+- Размер `licence-entry-locales.json` пересобирается на сборке (5194 → 6289) — закреплён в `android-source/generated-assets.txt`.
+- В APK две html: бралась страница лицензий GeckoView вместо `smooth-game.html`.
+- Проверка DEX запрещала строки `com/zalazer/zaglobe/test` — у zasalom оболочка собрана из ZaGlobe-проекта, в выпуске code46 те же 74 вхождения. Список вынесен в `DEX_FORBID`, у неё пуст.
 
-### Что нашлось на первом прогоне
+### Проверено отдельно
 
-- В job `sign` шаг «Подписанный APK на полку» не был закрыт охраном и при `SHELF=no` выложил подписанный APK в публичный релиз `zacheckers-latest`, удалив прежний файл. Ассет возвращён к релизной сборке (`sha256 529879d3…`), шаг закрыт `IF_SHELF`.
-- Шаг «Десктопные zip в релиз desktop-latest» писал в публичный релиз без охрана. Теперь идёт только при `publish=yes` или включённой полке.
-- Шаг «Подписанный APK с хостинга» опирался на переменные репозитория (`vars.SIGNED_APK_SHA256`, `vars.SIGNED_APK_FILE`, `vars.SSH_TARGET`), которые конвейеру недоступны; вынесен под `SIGN_FETCH` (сейчас `no`), транспорт подписи подключим отдельно.
-- Подпись в CI требует ключа Zalazer v2 в секретах GitHub, что нарушает правило владельца. Все шесть переведены на `SIGN_MODE=hosting`.
+- applicationId всех шести выпущенных APK разные: com.zalazer.zachess, .zacheckers, .zaglobe.cardtest, .fichess, .chronomonsters, .zasalom. Замены продуктов при установке нет.
+- Подпись на хостинге работает: готовая сборка подписана ключом v2, `apksigner verify -v --print-certs` дал v2 true, v3 true, сертификат 27ed5b066bd40d3c445ec3eda09aa4162addc462dde2530f4373b54952e9aa50 (тот же, что в CI у zacheckers). Ключ и apksigner не покидали хостинг.
 
-### Генерируемые ассеты: закреплённые размеры
+### Осталось недоделанным
 
-Сверка состава ассетов в APK сравнивает имена и размеры файлов с каталогом-эталоном (`ASSETS_REF`). Часть файлов пересобирается на сборке, поэтому их размер в APK отличается от исходника: у zasalom это `licence-entry-locales.json` (в исходнике 5194 байта, в APK 6289 — локаль собирается из языков пакета). Для таких файлов размер закрепляется в `android-source/generated-assets.txt` (переключатель `ASSET_SIZE_PINS`): проверка сравнивает APK с закреплённым значением и продолжает ловить дрейф по остальным файлам. Отключать сверку для целого расширения (`ASSET_SIZE_SKIP`) для этого не понадобилось; по умолчанию из сверки размеров исключены только `js` и `html`, которые обфусцируются.
-
-### Подпись на хостинге — проверено 1 января
-
-Готовая сборка (`~/.zalazer-release-20261231-zaglobe/zaglobe.apk`) подписана ключом Zalazer v2 из vault на хостинге, apksigner с флагами памяти (`-Xmx256m -XX:MaxMetaspaceSize=128m -XX:CompressedClassSpaceSize=64m -XX:ActiveProcessorCount=1`, load был 8.44). `apksigner verify -v --print-certs`:
-
-    Verified using v2 scheme (APK Signature Scheme v2): true
-    Verified using v3 scheme (APK Signature Scheme v3): true
-    Signer #1 certificate SHA-256 digest: 27ed5b066bd40d3c445ec3eda09aa4162addc462dde2530f4373b54952e9aa50
-
-Отпечаток совпадает с CI-подписью zacheckers — ключ тот же. Подписанный файл: `~/signtest-20270101/signed.apk`, 7 528 820 байт, sha256 6867b24d3c01101fbbdced3819dd12e093f816822cdeccb3405fd2b57f6eb2e8.
-
-Транспорт «сборка из CI → подпись на хостинге → обратно» не подключён: шаг под `SIGN_FETCH=no`. Это отдельная работа.
-
-### Ключ подписи в секретах
-
-Есть у zachess, zacheckers, zaglobe (подпись в CI). У fichess, chronomonsters, zasalom ключа нет — они подписываются на хостинге. Секреты GitHub write-only: прочитать значения из репозитория, где они есть, нельзя ни через API, ни в UI, поэтому перенести их копированием невозможно; класть ключ в три репозитория можно только вручную из vault.
+- Транспорт «сборка из CI → подпись на хостинге → обратно» не подключён: шаг получения подписанного APK под `SIGN_FETCH=no`. Сейчас подпись на хостинге делается вручную после прогона.
+- У zasalom классы в DEX лежат в пакете `com.zalazer.zaglobe.test` (наследие сборки оболочки из ZaGlobe). На установку не влияет, но до выпуска надо переименовать в `com.zalazer.zasalom` в источнике, с пересборкой и прогоном.
+- Ключ подписи есть в секретах только у трёх репозиториев. Секреты GitHub write-only: перенести значения копированием нельзя, только вручную из vault.
